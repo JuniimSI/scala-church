@@ -1,0 +1,5 @@
+# configuração do Firebase: fica fora do repositório
+config.js
+
+# fonte concatenado (gerado a partir de src/)
+app.js
