@@ -38,6 +38,14 @@ const WD = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábad
 const WD3 = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const MO = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const fmtDay = (s) => { const d = parseYmd(s); return `${WD[d.getDay()]}, ${d.getDate()} de ${MO[d.getMonth()]}`; };
+const brDate = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : "");
+/* input de data com a exibição sempre em dd/mm/aaaa (o nativo segue o idioma do navegador) */
+const dateInp = (id, v) => `<span class="datewrap"><input class="inp" id="${id}" type="date" value="${v}"><span class="fmt tnum" aria-hidden="true">${brDate(v)}</span></span>`;
+["input", "change"].forEach((ev) => document.addEventListener(ev, (e) => {
+  const t = e.target;
+  if (t instanceof HTMLInputElement && t.type === "date" && t.parentElement?.classList.contains("datewrap"))
+    t.parentElement.querySelector(".fmt").textContent = brDate(t.value);
+}));
 const relDay = (s) => (s === today() ? "hoje" : s === addDays(today(), 1) ? "amanhã" : s === addDays(today(), -1) ? "ontem" : "");
 
 /* paleta "vitral" — a cor do app vem dos tipos de escala */

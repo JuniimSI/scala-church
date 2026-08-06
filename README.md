@@ -32,8 +32,9 @@ as pessoas da unidade, define os tipos de escala e monta as escalas.
 **O modelo.** Uma unidade tem tipos, pessoas e lugares. Uma **escala** é o
 container — "Fotografia · agosto", com tipo, período e capa. Dentro dela ficam
 os **horários**: cada um com dia, início, término, lugar, quem serve (quantas
-pessoas quiser), vagas previstas, situação e observações. A repetição (semanal,
-quinzenal, mensal) cria vários horários de uma vez e para no fim do período.
+pessoas quiser), situação e observações. A repetição é opcional (toggle no
+editor): semanal, quinzenal ou mensal, cria vários horários de uma vez e para
+no fim do período.
 
 **Lugares são entidades.** Cadastre "Templo — palco", "Sala 2 — infantil" uma vez
 e escolha na hora de montar o horário. Dá para criar um lugar novo sem sair do
@@ -263,10 +264,10 @@ Para reconstruir depois de editar `src/` (a ordem alfabética dos arquivos é a
 ordem correta de carregamento):
 
 ```bash
-cat src/*.js > app.js
-python3 - <<'PY'
-s=open('index.html',encoding='utf-8').read(); js=open('app.js',encoding='utf-8').read()
-i=s.index('<script>\n'); j=s.index('\n</script>\n</body>')
-open('index.html','w',encoding='utf-8').write(s[:i+9]+js+s[j:])
-PY
+py -3 build.py        # Windows
+python3 build.py      # Linux/Mac
 ```
+
+O script concatena `src/*.js` em `app.js` e substitui o último bloco
+`<script>` inline do `index.html` (o do app), preservando o bloco de
+configuração do Firebase.

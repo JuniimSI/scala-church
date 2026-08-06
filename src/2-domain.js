@@ -141,7 +141,7 @@ function migrarEventos(unitId, eventos) {
       DB.turnos.push({
         id: ev.id || uid("h_"), unitId, escalaId: escala.id, date: ev.date, start: ev.start, end: ev.end,
         placeId: acharOuCriarLugar(unitId, ev.location), peopleIds: ev.peopleIds || [],
-        slots: ev.slots || 0, notes: ev.notes || "", status: ev.status || "confirmed",
+        notes: ev.notes || "", status: ev.status || "confirmed",
         groupId: ev.groupId || null, createdAt: ev.createdAt || Date.now(),
       });
     }
@@ -237,30 +237,30 @@ function seedDemo() {
     const e = { id: uid("s_"), unitId: u.id, typeId: T[ti].id, name: nome, from: `${mesAtual}-01`, to: `${mesAtual}-${pad(ultimo)}`, image: "", notes: "", createdAt: Date.now() };
     DB.escalas.push(e); return e;
   };
-  const mkTurno = (e, dOff, start, end, li, pes, slots) => DB.turnos.push({
+  const mkTurno = (e, dOff, start, end, li, pes) => DB.turnos.push({
     id: uid("h_"), unitId: u.id, escalaId: e.id, date: addDays(today(), dOff), start, end,
-    placeId: L[li].id, peopleIds: pes.map((i) => P[i].id), slots, notes: "", status: "confirmed", createdAt: Date.now(),
+    placeId: L[li].id, peopleIds: pes.map((i) => P[i].id), notes: "", status: "confirmed", createdAt: Date.now(),
   });
 
   const eF = mkEscala(1, "Fotografia · " + MO[M - 1]);
-  mkTurno(eF, 1, "09:00", "11:00", 1, [4], 2);
-  mkTurno(eF, 8, "09:00", "11:00", 1, [4, 0], 2);
-  mkTurno(eF, 15, "19:00", "21:00", 0, [9], 1);
+  mkTurno(eF, 1, "09:00", "11:00", 1, [4]);
+  mkTurno(eF, 8, "09:00", "11:00", 1, [4, 0]);
+  mkTurno(eF, 15, "19:00", "21:00", 0, [9]);
 
   const eL = mkEscala(0, "Louvor · " + MO[M - 1]);
-  mkTurno(eL, 0, "19:00", "21:00", 0, [0, 3, 5], 4);
-  mkTurno(eL, 3, "20:00", "22:00", 0, [0, 3, 5, 1], 4);
-  mkTurno(eL, 7, "19:00", "21:00", 0, [1, 5], 4);
+  mkTurno(eL, 0, "19:00", "21:00", 0, [0, 3, 5]);
+  mkTurno(eL, 3, "20:00", "22:00", 0, [0, 3, 5, 1]);
+  mkTurno(eL, 7, "19:00", "21:00", 0, [1, 5]);
 
   const eR = mkEscala(3, "Recepção · " + MO[M - 1]);
-  mkTurno(eR, 1, "09:00", "11:00", 2, [2, 6], 2);
-  mkTurno(eR, 8, "09:00", "11:00", 2, [6], 3);
+  mkTurno(eR, 1, "09:00", "11:00", 2, [2, 6]);
+  mkTurno(eR, 8, "09:00", "11:00", 2, [6]);
 
   const eE = mkEscala(2, "Escolinha · " + MO[M - 1]);
-  mkTurno(eE, 1, "09:00", "10:30", 3, [8, 7], 3);
+  mkTurno(eE, 1, "09:00", "10:30", 3, [8, 7]);
 
   const eS = mkEscala(4, "Sonoplastia · " + MO[M - 1]);
-  mkTurno(eS, 1, "18:00", "20:30", 4, [9], 1);
+  mkTurno(eS, 1, "18:00", "20:30", 4, [9]);
 
   return u;
 }

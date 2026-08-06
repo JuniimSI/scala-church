@@ -93,6 +93,9 @@ textarea.inp{height:auto;min-height:90px;padding:12px 14px;resize:vertical;line-
 select.inp{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B7270' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat:no-repeat;background-position:right 12px center;background-size:18px;padding-right:38px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.datewrap{position:relative;display:block}
+.datewrap input::-webkit-date-and-time-value{text-align:left}
+.datewrap .fmt{position:absolute;top:1px;left:1px;bottom:1px;right:44px;display:flex;align-items:center;padding:0 13px;pointer-events:none;background:var(--surface);border-radius:calc(var(--r2) - 1px) 0 0 calc(var(--r2) - 1px)}
 .hint{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.45}
 .err{font-size:13px;color:var(--danger);margin-top:6px;font-weight:500}
 
@@ -208,7 +211,6 @@ html[data-theme="dark"] .chip{background:color-mix(in srgb,var(--c,var(--brand))
 .face{width:27px;height:27px;border-radius:var(--r5);display:grid;place-items:center;font-size:11px;font-weight:700;
   color:#fff;border:2px solid var(--surface);margin-right:-7px;font-family:var(--ff-d);flex:none}
 .face.more{background:var(--surface-3);color:var(--ink-2)}
-.slotwarn{margin-left:14px;display:inline-flex;gap:4px;font-size:12px;font-weight:600;color:var(--warn)}
 
 /* ── Trilha do dia (elemento assinatura) ── */
 .rail{position:relative;margin:4px 0 10px;padding-left:52px;min-height:200px}
@@ -446,6 +448,14 @@ const WD = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábad
 const WD3 = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const MO = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const fmtDay = (s) => { const d = parseYmd(s); return `${WD[d.getDay()]}, ${d.getDate()} de ${MO[d.getMonth()]}`; };
+const brDate = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : "");
+/* input de data com a exibição sempre em dd/mm/aaaa (o nativo segue o idioma do navegador) */
+const dateInp = (id, v) => `<span class="datewrap"><input class="inp" id="${id}" type="date" value="${v}"><span class="fmt tnum" aria-hidden="true">${brDate(v)}</span></span>`;
+["input", "change"].forEach((ev) => document.addEventListener(ev, (e) => {
+  const t = e.target;
+  if (t instanceof HTMLInputElement && t.type === "date" && t.parentElement?.classList.contains("datewrap"))
+    t.parentElement.querySelector(".fmt").textContent = brDate(t.value);
+}));
 const relDay = (s) => (s === today() ? "hoje" : s === addDays(today(), 1) ? "amanhã" : s === addDays(today(), -1) ? "ontem" : "");
 
 /* paleta "vitral" — a cor do app vem dos tipos de escala */
@@ -851,7 +861,7 @@ function migrarEventos(unitId, eventos) {
       DB.turnos.push({
         id: ev.id || uid("h_"), unitId, escalaId: escala.id, date: ev.date, start: ev.start, end: ev.end,
         placeId: acharOuCriarLugar(unitId, ev.location), peopleIds: ev.peopleIds || [],
-        slots: ev.slots || 0, notes: ev.notes || "", status: ev.status || "confirmed",
+        notes: ev.notes || "", status: ev.status || "confirmed",
         groupId: ev.groupId || null, createdAt: ev.createdAt || Date.now(),
       });
     }
@@ -947,30 +957,30 @@ function seedDemo() {
     const e = { id: uid("s_"), unitId: u.id, typeId: T[ti].id, name: nome, from: `${mesAtual}-01`, to: `${mesAtual}-${pad(ultimo)}`, image: "", notes: "", createdAt: Date.now() };
     DB.escalas.push(e); return e;
   };
-  const mkTurno = (e, dOff, start, end, li, pes, slots) => DB.turnos.push({
+  const mkTurno = (e, dOff, start, end, li, pes) => DB.turnos.push({
     id: uid("h_"), unitId: u.id, escalaId: e.id, date: addDays(today(), dOff), start, end,
-    placeId: L[li].id, peopleIds: pes.map((i) => P[i].id), slots, notes: "", status: "confirmed", createdAt: Date.now(),
+    placeId: L[li].id, peopleIds: pes.map((i) => P[i].id), notes: "", status: "confirmed", createdAt: Date.now(),
   });
 
   const eF = mkEscala(1, "Fotografia · " + MO[M - 1]);
-  mkTurno(eF, 1, "09:00", "11:00", 1, [4], 2);
-  mkTurno(eF, 8, "09:00", "11:00", 1, [4, 0], 2);
-  mkTurno(eF, 15, "19:00", "21:00", 0, [9], 1);
+  mkTurno(eF, 1, "09:00", "11:00", 1, [4]);
+  mkTurno(eF, 8, "09:00", "11:00", 1, [4, 0]);
+  mkTurno(eF, 15, "19:00", "21:00", 0, [9]);
 
   const eL = mkEscala(0, "Louvor · " + MO[M - 1]);
-  mkTurno(eL, 0, "19:00", "21:00", 0, [0, 3, 5], 4);
-  mkTurno(eL, 3, "20:00", "22:00", 0, [0, 3, 5, 1], 4);
-  mkTurno(eL, 7, "19:00", "21:00", 0, [1, 5], 4);
+  mkTurno(eL, 0, "19:00", "21:00", 0, [0, 3, 5]);
+  mkTurno(eL, 3, "20:00", "22:00", 0, [0, 3, 5, 1]);
+  mkTurno(eL, 7, "19:00", "21:00", 0, [1, 5]);
 
   const eR = mkEscala(3, "Recepção · " + MO[M - 1]);
-  mkTurno(eR, 1, "09:00", "11:00", 2, [2, 6], 2);
-  mkTurno(eR, 8, "09:00", "11:00", 2, [6], 3);
+  mkTurno(eR, 1, "09:00", "11:00", 2, [2, 6]);
+  mkTurno(eR, 8, "09:00", "11:00", 2, [6]);
 
   const eE = mkEscala(2, "Escolinha · " + MO[M - 1]);
-  mkTurno(eE, 1, "09:00", "10:30", 3, [8, 7], 3);
+  mkTurno(eE, 1, "09:00", "10:30", 3, [8, 7]);
 
   const eS = mkEscala(4, "Sonoplastia · " + MO[M - 1]);
-  mkTurno(eS, 1, "18:00", "20:30", 4, [9], 1);
+  mkTurno(eS, 1, "18:00", "20:30", 4, [9]);
 
   return u;
 }
@@ -1103,7 +1113,7 @@ const Cloud = {
   turnoDoc(t) {
     return {
       escalaId: t.escalaId, date: t.date, start: t.start, end: t.end,
-      placeId: t.placeId || "", peopleIds: t.peopleIds || [], slots: t.slots || 0,
+      placeId: t.placeId || "", peopleIds: t.peopleIds || [],
       notes: t.notes || "", status: t.status || "confirmed", groupId: t.groupId || null, updatedAt: Date.now(),
     };
   },
@@ -1611,7 +1621,6 @@ function turnoCard(t, { semEscala } = {}) {
   const c = tipo?.color || "var(--brand)";
   const ppl = (t.peopleIds || []).map((p) => byId(DB.people, p)).filter(Boolean);
   const show = ppl.slice(0, 4);
-  const faltam = (t.slots || 0) - ppl.length;
   const lugar = nomeLugar(t);
   return `<button class="card" data-tu="${t.id}" style="--c:${h(c)}">
     <span class="bar"></span>
@@ -1625,7 +1634,6 @@ function turnoCard(t, { semEscala } = {}) {
         ${show.map((p) => `<span class="face" style="background:${h(p.color)}${p.photo ? `;background-image:url(${h(p.photo)})` : ""}" title="${h(p.name)}">${p.photo ? "" : h(initials(p.name))}</span>`).join("")}
         ${ppl.length > 4 ? `<span class="face more">+${ppl.length - 4}</span>` : ""}
         ${!ppl.length ? `<span style="font-size:12.5px;color:var(--muted)">Ninguém escalado</span>` : ""}
-        ${faltam > 0 ? `<span class="slotwarn"><span>faltam</span><span>${faltam}</span></span>` : ""}
       </span>
     </span>
   </button>`;
@@ -1682,7 +1690,6 @@ function escalaCard(e) {
   const t = byId(DB.types, e.typeId);
   const ts = turnosDe(e.id);
   const pess = pessoasDaEscala(e.id);
-  const vagas = ts.reduce((n, x) => n + Math.max(0, (x.slots || 0) - (x.peopleIds || []).length), 0);
   return `<button class="card" data-es="${e.id}" style="--c:${h(t?.color || "var(--brand)")}">
     <span class="bar"></span>
     ${e.image ? `<span class="thumb photo" style="background-image:url(${h(e.image)})"></span>` : `<span class="thumb">${typeGlyph(t, 24)}</span>`}
@@ -1690,7 +1697,6 @@ function escalaCard(e) {
       <span class="tline">${t ? `<span class="chip">${h(t.name)}</span>` : ""}<span style="font-size:12.5px;color:var(--muted)">${h(periodoTexto(e))}</span></span>
       <h3>${h(e.name)}</h3>
       <span class="meta">${svg("clock", "ico s")}<span>${ts.length} ${ts.length === 1 ? "horário" : "horários"} · ${pess.length} ${pess.length === 1 ? "pessoa" : "pessoas"}</span></span>
-      ${vagas > 0 ? `<span class="faces"><span class="slotwarn"><span>${vagas}</span><span>${vagas === 1 ? "vaga em aberto" : "vagas em aberto"}</span></span></span>` : ""}
     </span>
   </button>`;
 }
@@ -1708,7 +1714,6 @@ function pageEscalaDetalhe(u, id) {
   const t = byId(DB.types, e.typeId);
   const ts = turnosDe(e.id);
   const pess = pessoasDaEscala(e.id);
-  const vagas = ts.reduce((n, x) => n + Math.max(0, (x.slots || 0) - (x.peopleIds || []).length), 0);
   const grupos = groupByDay(ts);
   const carga = pess.map((p) => ({ p, n: ts.filter((x) => (x.peopleIds || []).includes(p.id)).length })).sort((a, b) => b.n - a.n);
   return `<button class="btn ghost sm" id="voltar" style="margin:2px 0 6px -8px">${svg("left")} Escalas</button>
@@ -1722,7 +1727,6 @@ function pageEscalaDetalhe(u, id) {
   <div class="stats">
     <div class="stat"><b class="tnum">${ts.length}</b><small>horários</small></div>
     <div class="stat"><b class="tnum">${pess.length}</b><small>pessoas</small></div>
-    <div class="stat"><b class="tnum" style="${vagas ? "color:var(--warn)" : ""}">${vagas}</b><small>vagas</small></div>
   </div>
   ${e.notes ? `<div class="notice" style="margin-bottom:16px">${svg("info")}<span style="white-space:pre-wrap">${h(e.notes)}</span></div>` : ""}
   ${canEdit ? `<button class="btn pri block deskonly" id="addh" style="margin-bottom:16px">${svg("plus")} Adicionar horário</button>` : ""}
@@ -2137,8 +2141,8 @@ function editEscala(id) {
     body: `<p style="color:var(--ink-2);margin:0 0 16px;line-height:1.55">Uma escala reúne os horários de um tipo dentro de um período. Os dias e as pessoas você adiciona depois, um a um.</p>
       <label class="field"><span class="lb">Tipo</span><select class="inp" id="ty">${ts.map((t) => `<option value="${t.id}" ${t.id === d.typeId ? "selected" : ""}>${h(t.name)}</option>`).join("")}</select></label>
       <label class="field"><span class="lb">Nome da escala</span><input class="inp" id="nm" value="${h(d.name)}" placeholder="Ex.: Fotografia · ${h(MO[M - 1])}"><div class="hint">Deixe em branco para usar o tipo e o mês.</div></label>
-      <div class="row"><label class="field"><span class="lb">De</span><input class="inp" id="f1" type="date" value="${d.from}"></label>
-        <label class="field"><span class="lb">Até</span><input class="inp" id="f2" type="date" value="${d.to}"></label></div>
+      <div class="row"><label class="field"><span class="lb">De</span>${dateInp("f1", d.from)}</label>
+        <label class="field"><span class="lb">Até</span>${dateInp("f2", d.to)}</label></div>
       <div class="field"><span class="lb">Imagem de capa</span>
         <div style="display:flex;gap:10px;align-items:center">
           <div id="prev" style="width:60px;height:60px;border-radius:var(--r2);background:var(--surface-3) ${d.image ? `url(${h(d.image)})` : ""};background-size:cover;background-position:center;flex:none;display:grid;place-items:center;color:var(--muted)">${d.image ? "" : svg("image")}</div>
@@ -2193,7 +2197,7 @@ function editTurno(escalaId, id) {
     start: t?.start || ultimo?.start || "19:00",
     end: t?.end || ultimo?.end || hhmm(mins(ultimo?.start || "19:00") + (tipo?.dur || 120)),
     placeId: t?.placeId || ultimo?.placeId || tipo?.placeId || "",
-    peopleIds: [...(t?.peopleIds || [])], slots: t?.slots ?? (ultimo?.slots || 0),
+    peopleIds: [...(t?.peopleIds || [])],
     notes: t?.notes || "", status: t?.status || "confirmed",
   };
   const ppl = peopleOf(u.id).sort((a, b) => a.name.localeCompare(b.name, "pt"));
@@ -2203,7 +2207,7 @@ function editTurno(escalaId, id) {
     title: t ? "Editar horário" : "Novo horário", wide: true,
     body: `<div class="notice" style="margin-bottom:14px">${typeGlyph(tipo, 18)}<span>Em <b>${h(esc.name)}</b>${esc.from ? ` · ${h(periodoTexto(esc))}` : ""}</span></div>
       <div id="cwrap"></div>
-      <label class="field"><span class="lb">Dia</span><input class="inp" id="dt" type="date" value="${d.date}"></label>
+      <label class="field"><span class="lb">Dia</span>${dateInp("dt", d.date)}</label>
       <div class="row"><label class="field"><span class="lb">Início</span><input class="inp tnum" id="s1" type="time" value="${d.start}"></label>
         <label class="field"><span class="lb">Término</span><input class="inp tnum" id="s2" type="time" value="${d.end}"></label></div>
       <div class="field"><span class="lb">Lugar</span>
@@ -2216,18 +2220,19 @@ function editTurno(escalaId, id) {
           <span class="av" style="background:${h(p.color)}${p.photo ? `;background-image:url(${h(p.photo)})` : ""}">${p.photo ? "" : h(initials(p.name))}</span>${h(p.name)}</button>`).join("")
           : `<span class="hint">Nenhuma pessoa cadastrada. Cadastre em Pessoas.</span>`}</div>
         <div class="hint">Nomes em vermelho já estão ocupados nesse dia e horário, em qualquer escala da unidade.</div></div>
-      <div class="row"><label class="field"><span class="lb">Vagas previstas</span><input class="inp tnum" id="sl" type="number" min="0" max="99" value="${d.slots}"><div class="hint">0 = sem meta</div></label>
-        <label class="field"><span class="lb">Situação</span><select class="inp" id="st"><option value="confirmed" ${d.status === "confirmed" ? "selected" : ""}>Confirmado</option><option value="tentative" ${d.status === "tentative" ? "selected" : ""}>A confirmar</option></select></label></div>
+      <label class="field"><span class="lb">Situação</span><select class="inp" id="st"><option value="confirmed" ${d.status === "confirmed" ? "selected" : ""}>Confirmado</option><option value="tentative" ${d.status === "tentative" ? "selected" : ""}>A confirmar</option></select></label>
       <label class="field"><span class="lb">Observações</span><textarea class="inp" id="nt" placeholder="O que levar, ponto de encontro…">${h(d.notes)}</textarea></label>
-      ${!t ? `<div class="row"><label class="field"><span class="lb">Repetir</span><select class="inp" id="rp"><option value="none">Não repete</option><option value="weekly">Toda semana</option><option value="biweekly">A cada 15 dias</option><option value="monthly">Todo mês</option></select></label>
+      ${!t ? `<label class="field" style="display:flex;align-items:center;gap:10px;cursor:pointer">
+        <input type="checkbox" id="rpt" style="width:22px;height:22px;accent-color:var(--brand)"><span class="lb" style="margin:0">Repetir este horário</span></label>
+      <div id="rpf" style="display:none"><div class="row"><label class="field"><span class="lb">Frequência</span><select class="inp" id="rp"><option value="weekly">Toda semana</option><option value="biweekly">A cada 15 dias</option><option value="monthly">Todo mês</option></select></label>
         <label class="field"><span class="lb">Quantas vezes</span><input class="inp tnum" id="rc" type="number" min="1" max="52" value="4"></label></div>
-        <div class="hint" style="margin-top:-6px">A repetição para no fim do período da escala.</div>` : ""}`,
+        <div class="hint" style="margin-top:-6px">A repetição para no fim do período da escala.</div></div>` : ""}`,
     foot: `${t ? `<button class="btn dang" id="del">${svg("trash", "ico s")}</button>` : ""}<button class="btn" data-close>Cancelar</button><button class="btn pri" id="ok">${t ? "Salvar" : "Adicionar"}</button>`,
     onMount(el, close) {
       const g = (s) => el.querySelector(s);
       const read = () => {
         d.date = g("#dt").value; d.start = g("#s1").value; d.end = g("#s2").value;
-        d.placeId = g("#lg").value; d.slots = +g("#sl").value || 0; d.status = g("#st").value; d.notes = g("#nt").value.trim();
+        d.placeId = g("#lg").value; d.status = g("#st").value; d.notes = g("#nt").value.trim();
       };
       const refresh = () => {
         read();
@@ -2250,6 +2255,7 @@ function editTurno(escalaId, id) {
         refresh();
       });
       ["#dt", "#s1", "#s2", "#lg"].forEach((s) => g(s).addEventListener("change", refresh));
+      g("#rpt") && (g("#rpt").onchange = () => { g("#rpf").style.display = g("#rpt").checked ? "" : "none"; });
       g("#s1").addEventListener("change", () => { if (mins(g("#s2").value) <= mins(g("#s1").value)) g("#s2").value = hhmm(mins(g("#s1").value) + (tipo?.dur || 120)); refresh(); });
       g("#novolugar").onclick = () => {
         const atual = { ...d };
@@ -2263,7 +2269,7 @@ function editTurno(escalaId, id) {
       g("#ok").onclick = () => {
         read();
         if (mins(d.end) <= mins(d.start)) return toast("O término precisa ser depois do início.", "bad");
-        const rule = g("#rp")?.value || "none", cnt = clamp(+(g("#rc")?.value || 1), 1, 52);
+        const rule = g("#rpt")?.checked ? g("#rp").value : "none", cnt = clamp(+(g("#rc")?.value || 1), 1, 52);
         const datas = occurrences(d.date, rule, cnt, esc.to || null);
         const pulados = [], escritos = [];
         const gid = rule === "none" ? null : uid("g_");
@@ -2311,7 +2317,7 @@ function showTurno(id) {
         <div class="li">${svg("clock")}<span class="t"><b style="font-weight:500" class="tnum">${h(t.start)} às ${h(t.end)}</b></span></div>
         ${lugar ? `<div class="li">${svg("pin")}<span class="t"><b style="font-weight:500">${h(lugar.name)}</b><small>${h(lugar.detail || "")}</small></span></div>` : ""}
       </div>
-      <div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin-bottom:8px">Equipe ${t.slots ? `(${ppl.length}/${t.slots})` : `(${ppl.length})`}</div>
+      <div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin-bottom:8px">Equipe (${ppl.length})</div>
       ${ppl.length ? `<div class="picker" style="margin-bottom:14px">${ppl.map((p) => `<span class="pchip" style="${me && p.id === me.id ? "background:var(--brand);color:var(--on-brand);border-color:transparent" : ""}">
         <span class="av" style="background:${h(p.color)}${p.photo ? `;background-image:url(${h(p.photo)})` : ""}">${p.photo ? "" : h(initials(p.name))}</span>${h(p.name)}</span>`).join("")}</div>`
       : `<p style="color:var(--muted);font-size:14px">Ninguém escalado ainda.</p>`}
@@ -2746,7 +2752,6 @@ addEventListener("keydown", (e) => {
     e.preventDefault(); searchSheet();
   }
 });
-
 </script>
 </body>
 </html>

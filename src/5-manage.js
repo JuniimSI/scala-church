@@ -255,8 +255,8 @@ function editEscala(id) {
     body: `<p style="color:var(--ink-2);margin:0 0 16px;line-height:1.55">Uma escala reúne os horários de um tipo dentro de um período. Os dias e as pessoas você adiciona depois, um a um.</p>
       <label class="field"><span class="lb">Tipo</span><select class="inp" id="ty">${ts.map((t) => `<option value="${t.id}" ${t.id === d.typeId ? "selected" : ""}>${h(t.name)}</option>`).join("")}</select></label>
       <label class="field"><span class="lb">Nome da escala</span><input class="inp" id="nm" value="${h(d.name)}" placeholder="Ex.: Fotografia · ${h(MO[M - 1])}"><div class="hint">Deixe em branco para usar o tipo e o mês.</div></label>
-      <div class="row"><label class="field"><span class="lb">De</span><input class="inp" id="f1" type="date" value="${d.from}"></label>
-        <label class="field"><span class="lb">Até</span><input class="inp" id="f2" type="date" value="${d.to}"></label></div>
+      <div class="row"><label class="field"><span class="lb">De</span>${dateInp("f1", d.from)}</label>
+        <label class="field"><span class="lb">Até</span>${dateInp("f2", d.to)}</label></div>
       <div class="field"><span class="lb">Imagem de capa</span>
         <div style="display:flex;gap:10px;align-items:center">
           <div id="prev" style="width:60px;height:60px;border-radius:var(--r2);background:var(--surface-3) ${d.image ? `url(${h(d.image)})` : ""};background-size:cover;background-position:center;flex:none;display:grid;place-items:center;color:var(--muted)">${d.image ? "" : svg("image")}</div>
@@ -311,7 +311,7 @@ function editTurno(escalaId, id) {
     start: t?.start || ultimo?.start || "19:00",
     end: t?.end || ultimo?.end || hhmm(mins(ultimo?.start || "19:00") + (tipo?.dur || 120)),
     placeId: t?.placeId || ultimo?.placeId || tipo?.placeId || "",
-    peopleIds: [...(t?.peopleIds || [])], slots: t?.slots ?? (ultimo?.slots || 0),
+    peopleIds: [...(t?.peopleIds || [])],
     notes: t?.notes || "", status: t?.status || "confirmed",
   };
   const ppl = peopleOf(u.id).sort((a, b) => a.name.localeCompare(b.name, "pt"));
@@ -321,7 +321,7 @@ function editTurno(escalaId, id) {
     title: t ? "Editar horário" : "Novo horário", wide: true,
     body: `<div class="notice" style="margin-bottom:14px">${typeGlyph(tipo, 18)}<span>Em <b>${h(esc.name)}</b>${esc.from ? ` · ${h(periodoTexto(esc))}` : ""}</span></div>
       <div id="cwrap"></div>
-      <label class="field"><span class="lb">Dia</span><input class="inp" id="dt" type="date" value="${d.date}"></label>
+      <label class="field"><span class="lb">Dia</span>${dateInp("dt", d.date)}</label>
       <div class="row"><label class="field"><span class="lb">Início</span><input class="inp tnum" id="s1" type="time" value="${d.start}"></label>
         <label class="field"><span class="lb">Término</span><input class="inp tnum" id="s2" type="time" value="${d.end}"></label></div>
       <div class="field"><span class="lb">Lugar</span>
@@ -334,18 +334,19 @@ function editTurno(escalaId, id) {
           <span class="av" style="background:${h(p.color)}${p.photo ? `;background-image:url(${h(p.photo)})` : ""}">${p.photo ? "" : h(initials(p.name))}</span>${h(p.name)}</button>`).join("")
           : `<span class="hint">Nenhuma pessoa cadastrada. Cadastre em Pessoas.</span>`}</div>
         <div class="hint">Nomes em vermelho já estão ocupados nesse dia e horário, em qualquer escala da unidade.</div></div>
-      <div class="row"><label class="field"><span class="lb">Vagas previstas</span><input class="inp tnum" id="sl" type="number" min="0" max="99" value="${d.slots}"><div class="hint">0 = sem meta</div></label>
-        <label class="field"><span class="lb">Situação</span><select class="inp" id="st"><option value="confirmed" ${d.status === "confirmed" ? "selected" : ""}>Confirmado</option><option value="tentative" ${d.status === "tentative" ? "selected" : ""}>A confirmar</option></select></label></div>
+      <label class="field"><span class="lb">Situação</span><select class="inp" id="st"><option value="confirmed" ${d.status === "confirmed" ? "selected" : ""}>Confirmado</option><option value="tentative" ${d.status === "tentative" ? "selected" : ""}>A confirmar</option></select></label>
       <label class="field"><span class="lb">Observações</span><textarea class="inp" id="nt" placeholder="O que levar, ponto de encontro…">${h(d.notes)}</textarea></label>
-      ${!t ? `<div class="row"><label class="field"><span class="lb">Repetir</span><select class="inp" id="rp"><option value="none">Não repete</option><option value="weekly">Toda semana</option><option value="biweekly">A cada 15 dias</option><option value="monthly">Todo mês</option></select></label>
+      ${!t ? `<label class="field" style="display:flex;align-items:center;gap:10px;cursor:pointer">
+        <input type="checkbox" id="rpt" style="width:22px;height:22px;accent-color:var(--brand)"><span class="lb" style="margin:0">Repetir este horário</span></label>
+      <div id="rpf" style="display:none"><div class="row"><label class="field"><span class="lb">Frequência</span><select class="inp" id="rp"><option value="weekly">Toda semana</option><option value="biweekly">A cada 15 dias</option><option value="monthly">Todo mês</option></select></label>
         <label class="field"><span class="lb">Quantas vezes</span><input class="inp tnum" id="rc" type="number" min="1" max="52" value="4"></label></div>
-        <div class="hint" style="margin-top:-6px">A repetição para no fim do período da escala.</div>` : ""}`,
+        <div class="hint" style="margin-top:-6px">A repetição para no fim do período da escala.</div></div>` : ""}`,
     foot: `${t ? `<button class="btn dang" id="del">${svg("trash", "ico s")}</button>` : ""}<button class="btn" data-close>Cancelar</button><button class="btn pri" id="ok">${t ? "Salvar" : "Adicionar"}</button>`,
     onMount(el, close) {
       const g = (s) => el.querySelector(s);
       const read = () => {
         d.date = g("#dt").value; d.start = g("#s1").value; d.end = g("#s2").value;
-        d.placeId = g("#lg").value; d.slots = +g("#sl").value || 0; d.status = g("#st").value; d.notes = g("#nt").value.trim();
+        d.placeId = g("#lg").value; d.status = g("#st").value; d.notes = g("#nt").value.trim();
       };
       const refresh = () => {
         read();
@@ -368,6 +369,7 @@ function editTurno(escalaId, id) {
         refresh();
       });
       ["#dt", "#s1", "#s2", "#lg"].forEach((s) => g(s).addEventListener("change", refresh));
+      g("#rpt") && (g("#rpt").onchange = () => { g("#rpf").style.display = g("#rpt").checked ? "" : "none"; });
       g("#s1").addEventListener("change", () => { if (mins(g("#s2").value) <= mins(g("#s1").value)) g("#s2").value = hhmm(mins(g("#s1").value) + (tipo?.dur || 120)); refresh(); });
       g("#novolugar").onclick = () => {
         const atual = { ...d };
@@ -381,7 +383,7 @@ function editTurno(escalaId, id) {
       g("#ok").onclick = () => {
         read();
         if (mins(d.end) <= mins(d.start)) return toast("O término precisa ser depois do início.", "bad");
-        const rule = g("#rp")?.value || "none", cnt = clamp(+(g("#rc")?.value || 1), 1, 52);
+        const rule = g("#rpt")?.checked ? g("#rp").value : "none", cnt = clamp(+(g("#rc")?.value || 1), 1, 52);
         const datas = occurrences(d.date, rule, cnt, esc.to || null);
         const pulados = [], escritos = [];
         const gid = rule === "none" ? null : uid("g_");
@@ -429,7 +431,7 @@ function showTurno(id) {
         <div class="li">${svg("clock")}<span class="t"><b style="font-weight:500" class="tnum">${h(t.start)} às ${h(t.end)}</b></span></div>
         ${lugar ? `<div class="li">${svg("pin")}<span class="t"><b style="font-weight:500">${h(lugar.name)}</b><small>${h(lugar.detail || "")}</small></span></div>` : ""}
       </div>
-      <div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin-bottom:8px">Equipe ${t.slots ? `(${ppl.length}/${t.slots})` : `(${ppl.length})`}</div>
+      <div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin-bottom:8px">Equipe (${ppl.length})</div>
       ${ppl.length ? `<div class="picker" style="margin-bottom:14px">${ppl.map((p) => `<span class="pchip" style="${me && p.id === me.id ? "background:var(--brand);color:var(--on-brand);border-color:transparent" : ""}">
         <span class="av" style="background:${h(p.color)}${p.photo ? `;background-image:url(${h(p.photo)})` : ""}">${p.photo ? "" : h(initials(p.name))}</span>${h(p.name)}</span>`).join("")}</div>`
       : `<p style="color:var(--muted);font-size:14px">Ninguém escalado ainda.</p>`}

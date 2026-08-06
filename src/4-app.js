@@ -71,7 +71,6 @@ function turnoCard(t, { semEscala } = {}) {
   const c = tipo?.color || "var(--brand)";
   const ppl = (t.peopleIds || []).map((p) => byId(DB.people, p)).filter(Boolean);
   const show = ppl.slice(0, 4);
-  const faltam = (t.slots || 0) - ppl.length;
   const lugar = nomeLugar(t);
   return `<button class="card" data-tu="${t.id}" style="--c:${h(c)}">
     <span class="bar"></span>
@@ -85,7 +84,6 @@ function turnoCard(t, { semEscala } = {}) {
         ${show.map((p) => `<span class="face" style="background:${h(p.color)}${p.photo ? `;background-image:url(${h(p.photo)})` : ""}" title="${h(p.name)}">${p.photo ? "" : h(initials(p.name))}</span>`).join("")}
         ${ppl.length > 4 ? `<span class="face more">+${ppl.length - 4}</span>` : ""}
         ${!ppl.length ? `<span style="font-size:12.5px;color:var(--muted)">Ninguém escalado</span>` : ""}
-        ${faltam > 0 ? `<span class="slotwarn"><span>faltam</span><span>${faltam}</span></span>` : ""}
       </span>
     </span>
   </button>`;
@@ -142,7 +140,6 @@ function escalaCard(e) {
   const t = byId(DB.types, e.typeId);
   const ts = turnosDe(e.id);
   const pess = pessoasDaEscala(e.id);
-  const vagas = ts.reduce((n, x) => n + Math.max(0, (x.slots || 0) - (x.peopleIds || []).length), 0);
   return `<button class="card" data-es="${e.id}" style="--c:${h(t?.color || "var(--brand)")}">
     <span class="bar"></span>
     ${e.image ? `<span class="thumb photo" style="background-image:url(${h(e.image)})"></span>` : `<span class="thumb">${typeGlyph(t, 24)}</span>`}
@@ -150,7 +147,6 @@ function escalaCard(e) {
       <span class="tline">${t ? `<span class="chip">${h(t.name)}</span>` : ""}<span style="font-size:12.5px;color:var(--muted)">${h(periodoTexto(e))}</span></span>
       <h3>${h(e.name)}</h3>
       <span class="meta">${svg("clock", "ico s")}<span>${ts.length} ${ts.length === 1 ? "horário" : "horários"} · ${pess.length} ${pess.length === 1 ? "pessoa" : "pessoas"}</span></span>
-      ${vagas > 0 ? `<span class="faces"><span class="slotwarn"><span>${vagas}</span><span>${vagas === 1 ? "vaga em aberto" : "vagas em aberto"}</span></span></span>` : ""}
     </span>
   </button>`;
 }
@@ -168,7 +164,6 @@ function pageEscalaDetalhe(u, id) {
   const t = byId(DB.types, e.typeId);
   const ts = turnosDe(e.id);
   const pess = pessoasDaEscala(e.id);
-  const vagas = ts.reduce((n, x) => n + Math.max(0, (x.slots || 0) - (x.peopleIds || []).length), 0);
   const grupos = groupByDay(ts);
   const carga = pess.map((p) => ({ p, n: ts.filter((x) => (x.peopleIds || []).includes(p.id)).length })).sort((a, b) => b.n - a.n);
   return `<button class="btn ghost sm" id="voltar" style="margin:2px 0 6px -8px">${svg("left")} Escalas</button>
@@ -182,7 +177,6 @@ function pageEscalaDetalhe(u, id) {
   <div class="stats">
     <div class="stat"><b class="tnum">${ts.length}</b><small>horários</small></div>
     <div class="stat"><b class="tnum">${pess.length}</b><small>pessoas</small></div>
-    <div class="stat"><b class="tnum" style="${vagas ? "color:var(--warn)" : ""}">${vagas}</b><small>vagas</small></div>
   </div>
   ${e.notes ? `<div class="notice" style="margin-bottom:16px">${svg("info")}<span style="white-space:pre-wrap">${h(e.notes)}</span></div>` : ""}
   ${canEdit ? `<button class="btn pri block deskonly" id="addh" style="margin-bottom:16px">${svg("plus")} Adicionar horário</button>` : ""}

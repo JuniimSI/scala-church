@@ -127,7 +127,7 @@ const Cloud = {
   turnoDoc(t) {
     return {
       escalaId: t.escalaId, date: t.date, start: t.start, end: t.end,
-      placeId: t.placeId || "", peopleIds: t.peopleIds || [], slots: t.slots || 0,
+      placeId: t.placeId || "", peopleIds: t.peopleIds || [],
       notes: t.notes || "", status: t.status || "confirmed", groupId: t.groupId || null, updatedAt: Date.now(),
     };
   },
