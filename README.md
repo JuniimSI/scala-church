@@ -96,11 +96,8 @@ funciona sozinho, guardando tudo no aparelho.
 
 ### Bloco 2 · Preparar o arquivo (~5 min)
 
-6. Descompacte o pacote e escolha **uma** das três formas de configurar:
+6. Descompacte o pacote e escolha **uma** das duas formas de configurar:
 
-   - **GitHub Actions** (melhor se o repositório for público): não mexa no
-     arquivo. Crie o secret `FIREBASE_CONFIG` no repositório com o config em
-     JSON. Passo detalhado no `FIREBASE.md` § 6c.
    - **`config.js`**: copie `config.example.js` para `config.js` e preencha. Já
      está no `.gitignore`.
    - **Direto no `index.html`**: abra num editor, ache o bloco
@@ -116,9 +113,9 @@ Precisa ser **HTTPS**. Sem isso não instala como app nem o login funciona.
 
 - **Netlify Drop** — `app.netlify.com/drop`, arraste a pasta. Sai um endereço na
   hora, sem conta e sem git. O mais rápido para a primeira vez.
-- **GitHub Pages** — suba os arquivos, Settings › Pages › escolha a branch (ou
-  **GitHub Actions**, se usou o secret). Sai em `usuario.github.io/nome-do-repo/`.
-  Testado nesse formato de subpasta.
+- **GitHub Pages** — suba os arquivos, Settings › Pages › Source: **Deploy from
+  a branch**, escolha a branch e a pasta `/ (root)`. Sai em
+  `usuario.github.io/nome-do-repo/`. Testado nesse formato de subpasta.
 - **Firebase Hosting** — precisa de terminal:
 
   ```bash
@@ -255,8 +252,8 @@ separado por módulos fica em `src/` e é concatenado em `app.js`:
 | `src/1-core.js` | utilidades, datas, ícones, armazenamento, sheets, roteador |
 | `src/2-domain.js` | conflitos, recorrência, `.ics`, empacotamento do convite |
 | `src/2b-cloud.js` | Firebase: auth, Firestore, escuta em tempo real, configuração |
-| `.github/` | workflow do GitHub Pages e injetor da configuração |
 | `config.example.js` | modelo do `config.js` (que fica fora do repositório) |
+| `hooks/pre-commit` | roda `build.py` antes de todo commit (ative com `git config core.hooksPath hooks`) |
 | `src/3-entry.js` | capa, código, login, cadastro, "quem é você" |
 | `src/4-app.js` | casca, lista de escalas, detalhe, agenda, calendário |
 | `src/5-manage.js` | pessoas, tipos, lugares, editores de escala e horário |
@@ -273,3 +270,10 @@ python3 build.py      # Linux/Mac
 O script concatena `src/*.js` em `app.js` e substitui o último bloco
 `<script>` inline do `index.html` (o do app), preservando o bloco de
 configuração do Firebase.
+
+Para não esquecer: o hook `hooks/pre-commit` roda o build sozinho a cada
+commit e inclui o `index.html` regenerado. Ative uma vez por clone:
+
+```bash
+git config core.hooksPath hooks
+```

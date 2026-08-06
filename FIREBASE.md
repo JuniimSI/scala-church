@@ -256,39 +256,24 @@ seu app. Comece em modo de monitoramento e só depois exija.
 
 E ligue um alerta de orçamento no Google Cloud, por precaução.
 
-## 6c. Tirar a configuração do repositório (opcional)
+## 6c. Tirar a configuração do repositório (opcional): o arquivo `config.js`
 
-Se ainda assim você quiser que a chave não fique versionada — por organização,
-ou para trocar de projeto sem commit — o pacote já vem com um workflow que
-injeta a configuração na hora de publicar. O arquivo continua público depois de
-publicado (não tem como não ser), mas nada fica no repositório.
-
-1. No repositório: Settings › Secrets and variables › Actions › **New repository
-   secret**. Nome: `FIREBASE_CONFIG`. Valor: o config em **JSON**, assim:
-
-   ```json
-   {"apiKey":"AIzaSy…","authDomain":"escala-igreja.firebaseapp.com","projectId":"escala-igreja","storageBucket":"escala-igreja.firebasestorage.app","messagingSenderId":"123456789","appId":"1:123456789:web:abc123"}
-   ```
-
-2. Em Settings › Pages, mude **Source** para **GitHub Actions**.
-3. Suba os arquivos, incluindo a pasta `.github/`. A cada push na `main` o
-   workflow substitui o bloco `window.ESCALA_FIREBASE` pelo secret e publica.
-
-O `index.html` do repositório fica com o bloco vazio. Se o secret não existir, o
-workflow avisa e publica o app em modo local, em vez de quebrar.
-
-### Sem GitHub Actions: o arquivo `config.js`
-
-Se você publica arrastando a pasta (Netlify Drop, por exemplo) e mesmo assim
-quer a configuração fora do repositório, copie `config.example.js` para
-`config.js`, preencha, e publique esse arquivo junto com o resto. O `.gitignore`
-já ignora `config.js`, então ele não é versionado.
+Se você quiser que a chave não fique versionada — por organização, ou para
+trocar de projeto sem commit — copie `config.example.js` para `config.js`,
+preencha, e publique esse arquivo junto com o resto. O `.gitignore` já ignora
+`config.js`, então ele não é versionado. Lembre: a chave continua pública no
+site publicado (não tem como não ser); isso aqui é só organização do repositório.
 
 O `index.html` carrega esse arquivo se ele existir. Se não existir, o navegador
 registra um 404 no console e o app segue normalmente — é esperado.
 
-**Ordem de precedência**, se houver mais de um: o secret do GitHub Actions vence
-o `config.js`, que vence o bloco escrito no `index.html`.
+Atenção: isso só funciona quando você publica **arrastando a pasta** (Netlify
+Drop e afins). No GitHub Pages por branch só sobe o que está commitado — e o
+`config.js` está fora do git de propósito. Nesse caso, use o bloco do
+`index.html` mesmo (passo 6).
+
+**Ordem de precedência**, se houver os dois: o `config.js` vence o bloco
+escrito no `index.html`.
 
 ## 6d. Personalizar o e-mail de recuperação (opcional)
 

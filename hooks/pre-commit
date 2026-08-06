@@ -1,0 +1,14 @@
+#!/bin/sh
+# Garante que o index.html está sempre sincronizado com src/ antes de commitar.
+# Ativação (uma vez por clone):  git config core.hooksPath hooks
+
+if command -v py >/dev/null 2>&1; then
+  py -3 build.py || exit 1
+elif command -v python3 >/dev/null 2>&1; then
+  python3 build.py || exit 1
+else
+  echo "pre-commit: python não encontrado; rode build.py na mão." >&2
+  exit 1
+fi
+
+git add index.html
