@@ -151,7 +151,8 @@ const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => Store
 const saveNow = () => { clearTimeout(saveTimer); return Store.set(KEY, DB); };
 
 /* seletores */
-const unitsOf = (mid) => DB.units.filter((u) => u.masterId === mid);
+const unitsOf = (mid) => DB.units.filter((u) => u.masterId === mid || (u.editors || []).includes(mid));
+const isUnitOwner = (u) => !!(u && DB.session?.masterId && u.masterId === DB.session.masterId);
 const peopleOf = (uid_) => DB.people.filter((p) => p.unitId === uid_ && !p.archived);
 const typesOf = (uid_) => DB.types.filter((t) => t.unitId === uid_);
 const byId = (arr, id) => arr.find((x) => x.id === id);

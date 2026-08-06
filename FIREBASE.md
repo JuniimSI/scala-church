@@ -47,9 +47,18 @@ service cloud.firestore {
     function signedIn() {
       return request.auth != null;
     }
+    function unitData(unitId) {
+      return get(/databases/$(database)/documents/units/$(unitId)).data;
+    }
     function isOwner(unitId) {
-      return signedIn()
-        && get(/databases/$(database)/documents/units/$(unitId)).data.masterId == request.auth.uid;
+      return signedIn() && unitData(unitId).masterId == request.auth.uid;
+    }
+    // mantenedor: convidado pelo dono, edita o conteúdo da unidade
+    function isEditor(unitId) {
+      return signedIn() && request.auth.uid in unitData(unitId).get('editors', []);
+    }
+    function canManage(unitId) {
+      return isOwner(unitId) || isEditor(unitId);
     }
 
     // Tabela de códigos: só quem sabe o código consegue ler o documento dele.
@@ -62,17 +71,60 @@ service cloud.firestore {
     }
 
     match /units/{unitId} {
-      // leitura por id (quem chegou pelo código); listagem só das próprias unidades
+      // leitura por id (quem chegou pelo código); listagem das próprias unidades
+      // e das unidades onde sou mantenedor
       allow get: if signedIn();
-      allow list: if signedIn() && resource.data.masterId == request.auth.uid;
+      allow list: if signedIn() && (resource.data.masterId == request.auth.uid
+        || request.auth.uid in resource.data.get('editors', []));
 
       allow create: if signedIn() && request.resource.data.masterId == request.auth.uid;
-      allow update, delete: if signedIn() && resource.data.masterId == request.auth.uid;
+      allow delete: if signedIn() && resource.data.masterId == request.auth.uid;
+
+      // dono: atualiza tudo. Mantenedor: atualiza o conteúdo, mas não muda o
+      // dono nem o código, e só mexe na lista de mantenedores para ENTRAR nela
+      // (com a prova criada em /editors/{uid}, validada pelo código).
+      allow update: if signedIn() && (
+        resource.data.masterId == request.auth.uid
+        || (
+          request.resource.data.masterId == resource.data.masterId
+          && request.resource.data.code == resource.data.code
+          && (
+            (request.auth.uid in resource.data.get('editors', [])
+              && request.resource.data.get('editors', []) == resource.data.get('editors', []))
+            || (exists(/databases/$(database)/documents/units/$(unitId)/editors/$(request.auth.uid))
+              && request.resource.data.get('editors', []).toSet()
+                 == resource.data.get('editors', []).toSet().union([request.auth.uid].toSet()))
+          )
+        )
+      );
+
+      // prova de entrada do mantenedor: criada por ele mesmo, apresentando um
+      // código com role "editor". Só o dono e o próprio mantenedor leem
+      // (o documento guarda o código usado).
+      match /editors/{eid} {
+        allow get: if signedIn() && (request.auth.uid == eid || isOwner(unitId));
+        allow list: if isOwner(unitId);
+        allow create: if signedIn() && request.auth.uid == eid
+          && request.resource.data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/codes/$(request.resource.data.code)).data.unitId == unitId
+          && get(/databases/$(database)/documents/codes/$(request.resource.data.code)).data.get('role', '') == 'editor';
+        allow update: if false;
+        allow delete: if signedIn() && (request.auth.uid == eid || isOwner(unitId));
+      }
+
+      // metadados que só o dono vê (guarda o código de mantenedor)
+      match /private/{docId} {
+        allow read, write: if isOwner(unitId);
+      }
 
       // escalas (os containers) e turnos (os horários dentro delas)
-      match /{colecao}/{docId} {
+      match /escalas/{docId} {
         allow read: if signedIn();
-        allow write: if isOwner(unitId);
+        allow write: if canManage(unitId);
+      }
+      match /turnos/{docId} {
+        allow read: if signedIn();
+        allow write: if canManage(unitId);
       }
     }
   }
@@ -81,12 +133,21 @@ service cloud.firestore {
 
 **O que essas regras garantem**
 
-- Só o organizador dono da unidade escreve nela. Ninguém mais, nem outro
-  organizador com conta no mesmo projeto.
+- Só o dono da unidade e os mantenedores que ele convidou escrevem nela.
+  Ninguém mais, nem outro organizador com conta no mesmo projeto.
 - Convidados (login anônimo) só leem — não conseguem alterar nada.
+- O código de mantenedor é validado no servidor: virar mantenedor exige
+  apresentar um código com `role: "editor"` daquela unidade. Não dá para se
+  promover editando a lista na mão.
+- Mantenedor não muda o dono, não troca códigos, não convida outros
+  mantenedores e não apaga a unidade — isso é só do dono.
 - Ninguém consegue listar a coleção de códigos nem a de unidades alheias.
   Para ler uma unidade é preciso saber o código, e o código é o que você
   escolhe compartilhar.
+
+> **Já usava o app?** Estas regras substituem as antigas — cole por cima e
+> publique. Nada muda para quem já está na equipe; só passa a existir o
+> conceito de mantenedor.
 
 ### Uma conta enxerga a outra?
 
@@ -254,6 +315,11 @@ autorizado. Sem isso o login falha com `auth/unauthorized-domain`.
 2. **Equipe**: cada pessoa abre o app, digita o código da unidade e vê a escala.
    Nenhuma conta, nenhuma senha. Ela escolhe o nome dela uma vez e passa a ter
    a aba "Minhas" com só as escalas dela.
+2b. **Mantenedores** (opcional): para não organizar sozinho, use
+   **Ajustes › Mantenedores › Convidar mantenedor**. Sai um código separado do
+   código de leitura. A pessoa cria a própria conta de organizador no app e usa
+   **Ajustes › Conta › Tenho um código de mantenedor**. A partir daí ela edita
+   tudo na unidade — menos códigos e exclusão, que ficam com você.
 3. Quando você muda algo, o celular de quem está com o app aberto atualiza na
    hora. Quem estiver com o app fechado vê a versão nova ao abrir.
 

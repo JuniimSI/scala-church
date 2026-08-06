@@ -561,7 +561,8 @@ const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => Store
 const saveNow = () => { clearTimeout(saveTimer); return Store.set(KEY, DB); };
 
 /* seletores */
-const unitsOf = (mid) => DB.units.filter((u) => u.masterId === mid);
+const unitsOf = (mid) => DB.units.filter((u) => u.masterId === mid || (u.editors || []).includes(mid));
+const isUnitOwner = (u) => !!(u && DB.session?.masterId && u.masterId === DB.session.masterId);
 const peopleOf = (uid_) => DB.people.filter((p) => p.unitId === uid_ && !p.archived);
 const typesOf = (uid_) => DB.types.filter((t) => t.unitId === uid_);
 const byId = (arr, id) => arr.find((x) => x.id === id);
@@ -887,7 +888,7 @@ function sanearSessao() {
   const s = DB.session; if (!s) return;
   if (s.role !== "master" || !s.masterId) return;
   const u = byId(DB.units, s.unitId);
-  if (u && u.masterId !== s.masterId) s.unitId = (unitsOf(s.masterId)[0] || {}).id || null;
+  if (u && u.masterId !== s.masterId && !(u.editors || []).includes(s.masterId)) s.unitId = (unitsOf(s.masterId)[0] || {}).id || null;
 }
 
 /* troca o código de convite: invalida os convites antigos */
@@ -991,13 +992,16 @@ function seedDemo() {
    qualquer aparelho usando só o código.
    ------------------------------------------------------------
    Modelo de dados
-     codes/{CODIGO}                  { unitId, masterId }
+     codes/{CODIGO}                  { unitId, masterId, role? }  role "editor" = código de mantenedor
      units/{unitId}                  { code, name, place, color,
                                        allowOverlap, crossCheck,
                                        masterId, masterName,
+                                       editors[], editorNames{},
                                        people[], types[], updatedAt }
      units/{unitId}/escalas/{escalaId} { typeId, name, from, to, placeId, image… }
      units/{unitId}/turnos/{turnoId}   { escalaId, date, start, end, peopleIds[]… }
+     units/{unitId}/editors/{uid}      prova de entrada do mantenedor (guarda o código usado)
+     units/{unitId}/private/meta       { editorCode } — só o dono lê
    ============================================================ */
 const FB_VERSION = "12.17.1";
 
@@ -1097,7 +1101,8 @@ const Cloud = {
     return {
       code: u.code, name: u.name, place: u.place || "", color: u.color || "#0F5A50",
       allowOverlap: !!u.allowOverlap, crossCheck: u.crossCheck !== false,
-      masterId: u.masterId, masterName: (this.user?.displayName || ""),
+      masterId: u.masterId,
+      masterName: (this.user && u.masterId === this.user.uid) ? (this.user.displayName || "") : (u.masterName || ""),
       people: peopleOf(u.id).map((p) => ({ id: p.id, name: p.name, role: p.role || "", phone: p.phone || "", email: p.email || "", color: p.color, photo: p.photo || "" })),
       types: typesOf(u.id).map((t) => ({ id: t.id, name: t.name, color: t.color, placeId: t.placeId || "", dur: t.dur || 120, icon: t.icon || "tag", img: t.img || "", emoji: t.emoji || "" })),
       places: placesOf(u.id).map((p) => ({ id: p.id, name: p.name, detail: p.detail || "" })),
@@ -1120,7 +1125,7 @@ const Cloud = {
 
   /* ---------- escrita ---------- */
   async pushUnit(u) {
-    if (!this.on || !this.user || u.masterId !== this.user.uid) return;
+    if (!this.on || !this.user || !this._meu(u.id)) return;
     const { doc, setDoc } = this.fb;
     await setDoc(doc(this.db, "units", u.id), this.unitDoc(u), { merge: true });
   },
@@ -1139,8 +1144,14 @@ const Cloud = {
   },
   async dropUnit(u) {
     if (!this.on || !this.user || u.masterId !== this.user.uid) return;
-    const { doc, deleteDoc, collection, getDocs } = this.fb;
-    for (const col of ["escalas", "turnos"]) {
+    const { doc, deleteDoc, collection, getDocs, getDoc } = this.fb;
+    /* apaga também o código de mantenedor, se existir */
+    try {
+      const meta = await getDoc(doc(this.db, "units", u.id, "private", "meta"));
+      const ec = meta.exists() ? meta.data().editorCode : null;
+      if (ec) await deleteDoc(doc(this.db, "codes", ec));
+    } catch (e) { }
+    for (const col of ["escalas", "turnos", "editors", "private"]) {
       try {
         const qs = await getDocs(collection(this.db, "units", u.id, col));
         await Promise.all(qs.docs.map((d) => deleteDoc(d.ref)));
@@ -1150,7 +1161,7 @@ const Cloud = {
     try { await deleteDoc(doc(this.db, "units", u.id)); } catch (e) { }
     this.stop(u.id);
   },
-  _meu(unitId) { const u = byId(DB.units, unitId); return !!(u && this.user && u.masterId === this.user.uid); },
+  _meu(unitId) { const u = byId(DB.units, unitId); return !!(u && this.user && (u.masterId === this.user.uid || (u.editors || []).includes(this.user.uid))); },
   async pushEscalas(list) {
     if (!this.on || !this.user || !list?.length) return;
     const { doc, setDoc } = this.fb;
@@ -1186,6 +1197,63 @@ const Cloud = {
     return snap.exists() ? snap.data() : null;
   },
 
+  /* ---------- mantenedores (co-organizadores) ---------- */
+  /* código de mantenedor: separado do código de leitura, guardado onde só o dono lê */
+  async ensureEditorCode(u) {
+    const { doc, getDoc, setDoc } = this.fb;
+    const metaRef = doc(this.db, "units", u.id, "private", "meta");
+    const meta = await getDoc(metaRef);
+    let code = meta.exists() ? meta.data().editorCode : null;
+    if (code) return code;
+    for (let i = 0; i < 6; i++) {
+      code = newCode();
+      const ref = doc(this.db, "codes", code);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) { await setDoc(ref, { unitId: u.id, masterId: this.user.uid, role: "editor" }); break; }
+    }
+    await setDoc(metaRef, { editorCode: code }, { merge: true });
+    return code;
+  },
+  async rotateEditorCode(u) {
+    const { doc, getDoc, deleteDoc } = this.fb;
+    const metaRef = doc(this.db, "units", u.id, "private", "meta");
+    const meta = await getDoc(metaRef);
+    const antigo = meta.exists() ? meta.data().editorCode : null;
+    if (antigo) { try { await deleteDoc(doc(this.db, "codes", antigo)); } catch (e) { } }
+    try { await deleteDoc(metaRef); } catch (e) { }
+    return this.ensureEditorCode(u);
+  },
+  /* quem tem conta + código de mantenedor entra como co-organizador */
+  async joinAsEditor(code) {
+    const { doc, getDoc, setDoc, updateDoc, arrayUnion } = this.fb;
+    const me = this.user;
+    if (!me || me.isAnonymous) throw new Error("Entre com a sua conta de organizador primeiro.");
+    const rec = await this.lookupCode(code);
+    if (!rec) throw new Error("Código não encontrado.");
+    if (rec.role !== "editor") throw new Error("Esse é o código de leitura da equipe. Peça ao organizador o código de mantenedor.");
+    if (rec.masterId === me.uid) throw new Error("Essa unidade já é sua.");
+    /* 1) prova de entrada: as regras validam o código no servidor */
+    await setDoc(doc(this.db, "units", rec.unitId, "editors", me.uid), {
+      uid: me.uid, code: String(code).toUpperCase(), name: me.displayName || "", email: me.email || "", createdAt: Date.now(),
+    });
+    /* 2) entra na lista de mantenedores da unidade */
+    await updateDoc(doc(this.db, "units", rec.unitId), {
+      editors: arrayUnion(me.uid),
+      ["editorNames." + me.uid]: me.displayName || me.email || "Mantenedor",
+    });
+    const data = await this.fetchUnitOnce(rec.unitId);
+    if (data) { mergeUnitFromCloud(rec.unitId, data); this.watch(rec.unitId); }
+    return rec.unitId;
+  },
+  async removeEditor(u, uid) {
+    const { doc, updateDoc, deleteDoc, arrayRemove, deleteField } = this.fb;
+    await updateDoc(doc(this.db, "units", u.id), {
+      editors: arrayRemove(uid),
+      ["editorNames." + uid]: deleteField(),
+    });
+    try { await deleteDoc(doc(this.db, "units", u.id, "editors", uid)); } catch (e) { }
+  },
+
   /* escuta uma unidade e as escalas dela */
   watch(unitId) {
     if (!this.on || this.unsubs.has(unitId)) return;
@@ -1211,24 +1279,37 @@ const Cloud = {
   async watchMine() {
     if (!this.on || !this.user) return;
     const { collection, query, where, onSnapshot } = this.fb;
+    const limpar = (u) => {
+      DB.units = DB.units.filter((x) => x.id !== u.id);
+      DB.people = DB.people.filter((x) => x.unitId !== u.id);
+      DB.types = DB.types.filter((x) => x.unitId !== u.id);
+      DB.places = DB.places.filter((x) => x.unitId !== u.id);
+      DB.escalas = DB.escalas.filter((x) => x.unitId !== u.id);
+      DB.turnos = DB.turnos.filter((x) => x.unitId !== u.id);
+    };
     const q = query(collection(this.db, "units"), where("masterId", "==", this.user.uid));
     const un = onSnapshot(q, (qs) => {
       const ids = [];
       qs.forEach((d) => { ids.push(d.id); mergeUnitFromCloud(d.id, d.data()); this.watch(d.id); });
       /* remove do cache unidades apagadas em outro aparelho */
       for (const u of [...DB.units]) {
-        if (u.masterId === this.user.uid && !ids.includes(u.id)) {
-          DB.units = DB.units.filter((x) => x.id !== u.id);
-          DB.people = DB.people.filter((x) => x.unitId !== u.id);
-          DB.types = DB.types.filter((x) => x.unitId !== u.id);
-          DB.places = DB.places.filter((x) => x.unitId !== u.id);
-          DB.escalas = DB.escalas.filter((x) => x.unitId !== u.id);
-          DB.turnos = DB.turnos.filter((x) => x.unitId !== u.id);
-        }
+        if (u.masterId === this.user.uid && !ids.includes(u.id)) limpar(u);
       }
       save(); renderSoft();
     }, () => { });
     this.unsubs.set("__mine", un);
+    /* unidades onde sou mantenedor convidado */
+    const q2 = query(collection(this.db, "units"), where("editors", "array-contains", this.user.uid));
+    const un2 = onSnapshot(q2, (qs) => {
+      const ids = [];
+      qs.forEach((d) => { ids.push(d.id); mergeUnitFromCloud(d.id, d.data()); this.watch(d.id); });
+      /* fui removido (ou a unidade sumiu): tira do cache */
+      for (const u of [...DB.units]) {
+        if (u.masterId !== this.user.uid && (u.editors || []).includes(this.user.uid) && !ids.includes(u.id)) { this.stop(u.id); limpar(u); }
+      }
+      save(); renderSoft();
+    }, () => { });
+    this.unsubs.set("__editor", un2);
   },
   stop(id) { const f = this.unsubs.get(id); if (f) { f(); this.unsubs.delete(id); } },
   stopAll() { for (const f of this.unsubs.values()) { try { f(); } catch (e) { } } this.unsubs.clear(); },
@@ -1236,11 +1317,12 @@ const Cloud = {
 
 /* ---------- mescla nuvem → cache local ---------- */
 function mergeUnitFromCloud(unitId, d) {
-  const mine = Cloud.user && d.masterId === Cloud.user.uid;
+  const mine = Cloud.user && (d.masterId === Cloud.user.uid || (d.editors || []).includes(Cloud.user.uid));
   const existing = byId(DB.units, unitId);
   const u = {
     id: unitId, code: d.code, name: d.name, place: d.place || "", color: d.color || "#0F5A50",
     masterId: d.masterId, masterName: d.masterName || "", allowOverlap: !!d.allowOverlap,
+    editors: d.editors || [], editorNames: d.editorNames || {},
     crossCheck: d.crossCheck !== false, cloud: true, shared: !mine, syncedAt: Date.now(),
   };
   if (existing) Object.assign(existing, u); else DB.units.push(u);
@@ -1472,6 +1554,8 @@ function bindLogin() {
         const { collection, query, where, getDocs } = Cloud.fb;
         const qs = await getDocs(query(collection(Cloud.db, "units"), where("masterId", "==", user.uid)));
         qs.forEach((d) => mergeUnitFromCloud(d.id, d.data()));
+        const qs2 = await getDocs(query(collection(Cloud.db, "units"), where("editors", "array-contains", user.uid)));
+        qs2.forEach((d) => mergeUnitFromCloud(d.id, d.data()));
       } catch (e) { toast("Entrei, mas não consegui listar suas unidades. Confira as regras do Firestore.", "bad", 6000); }
       const u = unitsOf(user.uid)[0];
       S.set({ role: "master", masterId: user.uid, unitId: u?.id || null, personId: null, cloud: true });
@@ -2408,8 +2492,11 @@ addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredPro
 
 function pageSettings(u) {
   const isM = S.isMaster && !u.shared;
+  const own = isM && isUnitOwner(u);
   const th = DB.prefs?.theme || "auto";
   return `<div class="pagehead"><div><h2>Ajustes</h2><div class="sub">${h(u.name)}</div></div></div>
+
+  ${isM && !own ? `<div class="notice" style="margin-bottom:16px">${svg("users")}<span>Você é <b>mantenedor</b> desta unidade${u.masterName ? ` — o organizador é <b>${h(u.masterName)}</b>` : ""}. Você edita tudo, menos os códigos e a exclusão da unidade.</span></div>` : ""}
 
   ${isM ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Código de convite</div>
   <div class="codebox"><span class="k tnum">${h(u.code)}</span>
@@ -2436,8 +2523,19 @@ function pageSettings(u) {
       <input type="checkbox" id="ov" ${u.allowOverlap ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--brand)"></label>
     <label class="li" style="cursor:pointer"><span class="t"><b>Checar conflitos entre unidades</b><small>Considera também as suas outras unidades</small></span>
       <input type="checkbox" id="cc" ${u.crossCheck !== false ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--brand)"></label>
-    <button class="li" id="rot">${svg("key")}<span class="t"><b>Trocar o código de convite</b><small>Invalida os convites antigos</small></span>${svg("right")}</button>
+    ${own ? `<button class="li" id="rot">${svg("key")}<span class="t"><b>Trocar o código de convite</b><small>Invalida os convites antigos</small></span>${svg("right")}</button>` : ""}
     ${Cloud.on && !u.cloud ? `<button class="li" id="pub">${svg("share")}<span class="t"><b>Enviar esta unidade ao servidor</b><small>Ela foi criada antes da conexão e ainda não subiu</small></span>${svg("right")}</button>` : ""}
+  </div>` : ""}
+
+  ${own && u.cloud && Cloud.on ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Mantenedores</div>
+  <div class="list" style="margin-bottom:18px">
+    ${(u.editors || []).map((id) => {
+    const nome = (u.editorNames || {})[id] || "Mantenedor";
+    return `<div class="li"><span class="av" style="width:32px;height:32px;font-size:12px;background:${h(colorFor(id))}">${h(initials(nome))}</span>
+      <span class="t"><b>${h(nome)}</b><small>edita tudo nesta unidade</small></span>
+      <button class="btn sm" data-rme="${h(id)}" data-rmn="${h(nome)}" title="Remover">${svg("trash", "ico s")}</button></div>`;
+  }).join("")}
+    <button class="li" id="addm">${svg("plus")}<span class="t"><b>Convidar mantenedor</b><small>Outra pessoa com conta própria que edita junto</small></span>${svg("right")}</button>
   </div>` : ""}
 
   ${S.isMaster && S.master ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Conta</div>
@@ -2445,6 +2543,7 @@ function pageSettings(u) {
     <div class="li"><span class="av" style="width:32px;height:32px;font-size:12px;background:var(--ink)">${h(initials(S.master.name))}</span>
       <span class="t"><b>${h(S.master.name)}</b><small>${h(S.master.email)}</small></span></div>
     <button class="li" id="chpw">${svg("key")}<span class="t"><b>Trocar minha senha</b><small>Pede a senha atual</small></span>${svg("right")}</button>
+    ${Cloud.on && !DB.session?.demo && Cloud.user && !Cloud.user.isAnonymous ? `<button class="li" id="joinm">${svg("key")}<span class="t"><b>Tenho um código de mantenedor</b><small>Entrar como mantenedor na unidade de outra pessoa</small></span>${svg("right")}</button>` : ""}
   </div>` : ""}
 
   <div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Aparência</div>
@@ -2489,6 +2588,18 @@ function bindSettings(u) {
     } catch (e) { toast(authError(e), "bad", 6000); }
   });
   $("#inv") && ($("#inv").onclick = () => inviteSheet(u));
+  $("#addm") && ($("#addm").onclick = () => inviteEditorSheet(u));
+  $("#joinm") && ($("#joinm").onclick = joinEditorSheet);
+  $$("[data-rme]").forEach((b) => b.onclick = async () => {
+    const uid = b.dataset.rme, nome = b.dataset.rmn || "esta pessoa";
+    if (!(await confirmSheet(`Remover ${nome}?`, "Ela volta a poder apenas ler pelo código de convite comum.", "Remover", true))) return;
+    try {
+      await Cloud.removeEditor(u, uid);
+      u.editors = (u.editors || []).filter((x) => x !== uid);
+      if (u.editorNames) delete u.editorNames[uid];
+      save(); render(); toast("Mantenedor removido.", "good");
+    } catch (e) { toast(authError(e), "bad", 6000); }
+  });
   $("#who") && ($("#who").onclick = () => Router.go("/who"));
   $("#uedit") && ($("#uedit").onclick = () => editUnit(u));
   $("#ov") && ($("#ov").onchange = (e) => { u.allowOverlap = e.target.checked; save(); syncUnit(u); toast(u.allowOverlap ? "Sobreposição liberada." : "Conflitos voltam a bloquear."); });
@@ -2521,12 +2632,12 @@ function editUnit(u) {
     body: `<label class="field"><span class="lb">Nome</span><input class="inp" id="n" value="${h(u.name)}"></label>
       <label class="field"><span class="lb">Endereço</span><input class="inp" id="p" value="${h(u.place || "")}"></label>
       <div class="field"><span class="lb">Cor</span><div class="swatches">${["#0F5A50", ...GLASS].map((g) => `<button class="sw" style="background:${g}" data-c="${g}" aria-pressed="${g === u.color}"></button>`).join("")}</div></div>`,
-    foot: `<button class="btn dang" id="del">${svg("trash", "ico s")}</button><button class="btn" data-close>Cancelar</button><button class="btn pri" id="ok">Salvar</button>`,
+    foot: `${isUnitOwner(u) ? `<button class="btn dang" id="del">${svg("trash", "ico s")}</button>` : ""}<button class="btn" data-close>Cancelar</button><button class="btn pri" id="ok">Salvar</button>`,
     onMount(el, close) {
       let color = u.color;
       el.querySelectorAll("[data-c]").forEach((b) => b.onclick = () => { color = b.dataset.c; el.querySelectorAll("[data-c]").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
       el.querySelector("#ok").onclick = () => { u.name = el.querySelector("#n").value.trim() || u.name; u.place = el.querySelector("#p").value.trim(); u.color = color; save(); syncUnit(u); close(); render(); toast("Unidade salva.", "good"); };
-      el.querySelector("#del").onclick = async () => {
+      el.querySelector("#del") && (el.querySelector("#del").onclick = async () => {
         if (!(await confirmSheet("Apagar " + u.name + "?", "Apaga pessoas, tipos e escalas desta unidade" + (u.cloud ? ", inclusive na nuvem" : "") + ". Não dá para desfazer.", "Apagar tudo", true))) return;
         if (u.cloud) { try { await Cloud.dropUnit(u); } catch (e) { } }
         DB.units = DB.units.filter((x) => x.id !== u.id);
@@ -2538,7 +2649,7 @@ function editUnit(u) {
         const other = S.master ? unitsOf(S.master.id)[0] : null;
         S.set({ unitId: other?.id || null }); save(); close();
         other ? render() : Router.go("/", true);
-      };
+      });
     },
   });
 }
@@ -2566,6 +2677,70 @@ function inviteSheet(u) {
         if (navigator.share) { try { await navigator.share({ title: "Escala · " + u.name, text: texto }); return; } catch (e) { } }
         await navigator.clipboard.writeText(texto); toast("Convite copiado.", "good");
       };
+    },
+  });
+}
+
+/* ---------- convite de mantenedor ---------- */
+function inviteEditorSheet(u) {
+  sheet({
+    title: "Convidar mantenedor",
+    body: `<p style="color:var(--ink-2);margin:0 0 16px;line-height:1.55">Mantenedor edita tudo nesta unidade: pessoas, tipos, lugares, escalas e horários. Só não mexe nos códigos nem apaga a unidade.</p>
+      <div class="codebox" style="margin-bottom:16px"><div style="flex:1">
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--brand);opacity:.75">Código de mantenedor</div>
+        <div class="k tnum" id="mk">…</div></div></div>
+      <div class="notice" style="margin-bottom:6px">${svg("info")}<span>A pessoa precisa de uma <b>conta de organizador</b> (grátis, no próprio app). Depois: Ajustes › Conta › <b>Tenho um código de mantenedor</b>.</span></div>
+      <div class="hint">Este código é diferente do código de leitura da equipe. Trate como senha: quem tem ele edita a escala.</div>
+      <div class="err" id="merr" hidden></div>`,
+    foot: `<button class="btn" id="rotm">${svg("key", "ico s")} Trocar código</button><button class="btn pri" id="cpm">${svg("copy", "ico s")} Copiar</button>`,
+    onMount(el, close) {
+      const mk = el.querySelector("#mk"), err = el.querySelector("#merr");
+      let code = "";
+      const carregar = (p) => p.then((c) => { code = c; mk.textContent = c; })
+        .catch((e) => { err.hidden = false; err.textContent = authError(e); mk.textContent = "—"; });
+      carregar(Cloud.ensureEditorCode(u));
+      el.querySelector("#cpm").onclick = async () => {
+        if (!code) return;
+        await navigator.clipboard.writeText(`Você foi convidado para manter a escala de ${u.name}.\n\nCódigo de mantenedor: ${code}\n\nCrie uma conta de organizador no app e use Ajustes › Conta › "Tenho um código de mantenedor".`);
+        toast("Convite copiado.", "good");
+      };
+      el.querySelector("#rotm").onclick = async () => {
+        if (!(await confirmSheet("Trocar o código de mantenedor?", "O código antigo para de funcionar. Quem já entrou continua como mantenedor.", "Trocar", true))) return;
+        mk.textContent = "…"; carregar(Cloud.rotateEditorCode(u));
+      };
+    },
+  });
+}
+
+function joinEditorSheet() {
+  sheet({
+    title: "Entrar como mantenedor",
+    body: `<p style="color:var(--ink-2);margin:0 0 16px;line-height:1.55">Digite o código de mantenedor que o organizador te enviou. A unidade passa a aparecer na sua lista e você edita tudo nela.</p>
+      <label class="field"><span class="lb">Código de mantenedor</span>
+        <input class="codeinp" id="jc" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD-1234" maxlength="9"></label>
+      <div class="err" id="jerr" hidden></div>`,
+    foot: `<button class="btn" data-close>Cancelar</button><button class="btn pri" id="ok">Entrar</button>`,
+    onMount(el, close) {
+      const inp = el.querySelector("#jc"), err = el.querySelector("#jerr"), btn = el.querySelector("#ok");
+      inp.addEventListener("input", () => {
+        let v = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+        inp.value = v.length > 4 ? v.slice(0, 4) + "-" + v.slice(4) : v;
+      });
+      btn.onclick = async () => {
+        const code = inp.value.trim().toUpperCase();
+        const falhar = (m) => { err.hidden = false; err.textContent = m; btn.disabled = false; btn.textContent = "Entrar"; };
+        err.hidden = true;
+        if (code.replace(/[^A-Z0-9]/g, "").length < 8) return falhar("Digite o código completo, com 8 caracteres.");
+        btn.disabled = true; btn.textContent = "Entrando…";
+        try {
+          const unitId = await Cloud.joinAsEditor(code);
+          S.set({ unitId });
+          await saveNow();
+          close(); render();
+          toast("Agora você é mantenedor desta unidade.", "good", 5000);
+        } catch (e) { falhar(e?.message?.startsWith("Cód") || e?.message?.startsWith("Ess") || e?.message?.startsWith("Entre") ? e.message : authError(e)); }
+      };
+      inp.onkeydown = (e) => { if (e.key === "Enter") btn.onclick(); };
     },
   });
 }

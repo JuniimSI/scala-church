@@ -6,8 +6,11 @@ addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredPro
 
 function pageSettings(u) {
   const isM = S.isMaster && !u.shared;
+  const own = isM && isUnitOwner(u);
   const th = DB.prefs?.theme || "auto";
   return `<div class="pagehead"><div><h2>Ajustes</h2><div class="sub">${h(u.name)}</div></div></div>
+
+  ${isM && !own ? `<div class="notice" style="margin-bottom:16px">${svg("users")}<span>Você é <b>mantenedor</b> desta unidade${u.masterName ? ` — o organizador é <b>${h(u.masterName)}</b>` : ""}. Você edita tudo, menos os códigos e a exclusão da unidade.</span></div>` : ""}
 
   ${isM ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Código de convite</div>
   <div class="codebox"><span class="k tnum">${h(u.code)}</span>
@@ -34,8 +37,19 @@ function pageSettings(u) {
       <input type="checkbox" id="ov" ${u.allowOverlap ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--brand)"></label>
     <label class="li" style="cursor:pointer"><span class="t"><b>Checar conflitos entre unidades</b><small>Considera também as suas outras unidades</small></span>
       <input type="checkbox" id="cc" ${u.crossCheck !== false ? "checked" : ""} style="width:22px;height:22px;accent-color:var(--brand)"></label>
-    <button class="li" id="rot">${svg("key")}<span class="t"><b>Trocar o código de convite</b><small>Invalida os convites antigos</small></span>${svg("right")}</button>
+    ${own ? `<button class="li" id="rot">${svg("key")}<span class="t"><b>Trocar o código de convite</b><small>Invalida os convites antigos</small></span>${svg("right")}</button>` : ""}
     ${Cloud.on && !u.cloud ? `<button class="li" id="pub">${svg("share")}<span class="t"><b>Enviar esta unidade ao servidor</b><small>Ela foi criada antes da conexão e ainda não subiu</small></span>${svg("right")}</button>` : ""}
+  </div>` : ""}
+
+  ${own && u.cloud && Cloud.on ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Mantenedores</div>
+  <div class="list" style="margin-bottom:18px">
+    ${(u.editors || []).map((id) => {
+    const nome = (u.editorNames || {})[id] || "Mantenedor";
+    return `<div class="li"><span class="av" style="width:32px;height:32px;font-size:12px;background:${h(colorFor(id))}">${h(initials(nome))}</span>
+      <span class="t"><b>${h(nome)}</b><small>edita tudo nesta unidade</small></span>
+      <button class="btn sm" data-rme="${h(id)}" data-rmn="${h(nome)}" title="Remover">${svg("trash", "ico s")}</button></div>`;
+  }).join("")}
+    <button class="li" id="addm">${svg("plus")}<span class="t"><b>Convidar mantenedor</b><small>Outra pessoa com conta própria que edita junto</small></span>${svg("right")}</button>
   </div>` : ""}
 
   ${S.isMaster && S.master ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Conta</div>
@@ -43,6 +57,7 @@ function pageSettings(u) {
     <div class="li"><span class="av" style="width:32px;height:32px;font-size:12px;background:var(--ink)">${h(initials(S.master.name))}</span>
       <span class="t"><b>${h(S.master.name)}</b><small>${h(S.master.email)}</small></span></div>
     <button class="li" id="chpw">${svg("key")}<span class="t"><b>Trocar minha senha</b><small>Pede a senha atual</small></span>${svg("right")}</button>
+    ${Cloud.on && !DB.session?.demo && Cloud.user && !Cloud.user.isAnonymous ? `<button class="li" id="joinm">${svg("key")}<span class="t"><b>Tenho um código de mantenedor</b><small>Entrar como mantenedor na unidade de outra pessoa</small></span>${svg("right")}</button>` : ""}
   </div>` : ""}
 
   <div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Aparência</div>
@@ -87,6 +102,18 @@ function bindSettings(u) {
     } catch (e) { toast(authError(e), "bad", 6000); }
   });
   $("#inv") && ($("#inv").onclick = () => inviteSheet(u));
+  $("#addm") && ($("#addm").onclick = () => inviteEditorSheet(u));
+  $("#joinm") && ($("#joinm").onclick = joinEditorSheet);
+  $$("[data-rme]").forEach((b) => b.onclick = async () => {
+    const uid = b.dataset.rme, nome = b.dataset.rmn || "esta pessoa";
+    if (!(await confirmSheet(`Remover ${nome}?`, "Ela volta a poder apenas ler pelo código de convite comum.", "Remover", true))) return;
+    try {
+      await Cloud.removeEditor(u, uid);
+      u.editors = (u.editors || []).filter((x) => x !== uid);
+      if (u.editorNames) delete u.editorNames[uid];
+      save(); render(); toast("Mantenedor removido.", "good");
+    } catch (e) { toast(authError(e), "bad", 6000); }
+  });
   $("#who") && ($("#who").onclick = () => Router.go("/who"));
   $("#uedit") && ($("#uedit").onclick = () => editUnit(u));
   $("#ov") && ($("#ov").onchange = (e) => { u.allowOverlap = e.target.checked; save(); syncUnit(u); toast(u.allowOverlap ? "Sobreposição liberada." : "Conflitos voltam a bloquear."); });
@@ -119,12 +146,12 @@ function editUnit(u) {
     body: `<label class="field"><span class="lb">Nome</span><input class="inp" id="n" value="${h(u.name)}"></label>
       <label class="field"><span class="lb">Endereço</span><input class="inp" id="p" value="${h(u.place || "")}"></label>
       <div class="field"><span class="lb">Cor</span><div class="swatches">${["#0F5A50", ...GLASS].map((g) => `<button class="sw" style="background:${g}" data-c="${g}" aria-pressed="${g === u.color}"></button>`).join("")}</div></div>`,
-    foot: `<button class="btn dang" id="del">${svg("trash", "ico s")}</button><button class="btn" data-close>Cancelar</button><button class="btn pri" id="ok">Salvar</button>`,
+    foot: `${isUnitOwner(u) ? `<button class="btn dang" id="del">${svg("trash", "ico s")}</button>` : ""}<button class="btn" data-close>Cancelar</button><button class="btn pri" id="ok">Salvar</button>`,
     onMount(el, close) {
       let color = u.color;
       el.querySelectorAll("[data-c]").forEach((b) => b.onclick = () => { color = b.dataset.c; el.querySelectorAll("[data-c]").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
       el.querySelector("#ok").onclick = () => { u.name = el.querySelector("#n").value.trim() || u.name; u.place = el.querySelector("#p").value.trim(); u.color = color; save(); syncUnit(u); close(); render(); toast("Unidade salva.", "good"); };
-      el.querySelector("#del").onclick = async () => {
+      el.querySelector("#del") && (el.querySelector("#del").onclick = async () => {
         if (!(await confirmSheet("Apagar " + u.name + "?", "Apaga pessoas, tipos e escalas desta unidade" + (u.cloud ? ", inclusive na nuvem" : "") + ". Não dá para desfazer.", "Apagar tudo", true))) return;
         if (u.cloud) { try { await Cloud.dropUnit(u); } catch (e) { } }
         DB.units = DB.units.filter((x) => x.id !== u.id);
@@ -136,7 +163,7 @@ function editUnit(u) {
         const other = S.master ? unitsOf(S.master.id)[0] : null;
         S.set({ unitId: other?.id || null }); save(); close();
         other ? render() : Router.go("/", true);
-      };
+      });
     },
   });
 }
@@ -164,6 +191,70 @@ function inviteSheet(u) {
         if (navigator.share) { try { await navigator.share({ title: "Escala · " + u.name, text: texto }); return; } catch (e) { } }
         await navigator.clipboard.writeText(texto); toast("Convite copiado.", "good");
       };
+    },
+  });
+}
+
+/* ---------- convite de mantenedor ---------- */
+function inviteEditorSheet(u) {
+  sheet({
+    title: "Convidar mantenedor",
+    body: `<p style="color:var(--ink-2);margin:0 0 16px;line-height:1.55">Mantenedor edita tudo nesta unidade: pessoas, tipos, lugares, escalas e horários. Só não mexe nos códigos nem apaga a unidade.</p>
+      <div class="codebox" style="margin-bottom:16px"><div style="flex:1">
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--brand);opacity:.75">Código de mantenedor</div>
+        <div class="k tnum" id="mk">…</div></div></div>
+      <div class="notice" style="margin-bottom:6px">${svg("info")}<span>A pessoa precisa de uma <b>conta de organizador</b> (grátis, no próprio app). Depois: Ajustes › Conta › <b>Tenho um código de mantenedor</b>.</span></div>
+      <div class="hint">Este código é diferente do código de leitura da equipe. Trate como senha: quem tem ele edita a escala.</div>
+      <div class="err" id="merr" hidden></div>`,
+    foot: `<button class="btn" id="rotm">${svg("key", "ico s")} Trocar código</button><button class="btn pri" id="cpm">${svg("copy", "ico s")} Copiar</button>`,
+    onMount(el, close) {
+      const mk = el.querySelector("#mk"), err = el.querySelector("#merr");
+      let code = "";
+      const carregar = (p) => p.then((c) => { code = c; mk.textContent = c; })
+        .catch((e) => { err.hidden = false; err.textContent = authError(e); mk.textContent = "—"; });
+      carregar(Cloud.ensureEditorCode(u));
+      el.querySelector("#cpm").onclick = async () => {
+        if (!code) return;
+        await navigator.clipboard.writeText(`Você foi convidado para manter a escala de ${u.name}.\n\nCódigo de mantenedor: ${code}\n\nCrie uma conta de organizador no app e use Ajustes › Conta › "Tenho um código de mantenedor".`);
+        toast("Convite copiado.", "good");
+      };
+      el.querySelector("#rotm").onclick = async () => {
+        if (!(await confirmSheet("Trocar o código de mantenedor?", "O código antigo para de funcionar. Quem já entrou continua como mantenedor.", "Trocar", true))) return;
+        mk.textContent = "…"; carregar(Cloud.rotateEditorCode(u));
+      };
+    },
+  });
+}
+
+function joinEditorSheet() {
+  sheet({
+    title: "Entrar como mantenedor",
+    body: `<p style="color:var(--ink-2);margin:0 0 16px;line-height:1.55">Digite o código de mantenedor que o organizador te enviou. A unidade passa a aparecer na sua lista e você edita tudo nela.</p>
+      <label class="field"><span class="lb">Código de mantenedor</span>
+        <input class="codeinp" id="jc" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD-1234" maxlength="9"></label>
+      <div class="err" id="jerr" hidden></div>`,
+    foot: `<button class="btn" data-close>Cancelar</button><button class="btn pri" id="ok">Entrar</button>`,
+    onMount(el, close) {
+      const inp = el.querySelector("#jc"), err = el.querySelector("#jerr"), btn = el.querySelector("#ok");
+      inp.addEventListener("input", () => {
+        let v = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+        inp.value = v.length > 4 ? v.slice(0, 4) + "-" + v.slice(4) : v;
+      });
+      btn.onclick = async () => {
+        const code = inp.value.trim().toUpperCase();
+        const falhar = (m) => { err.hidden = false; err.textContent = m; btn.disabled = false; btn.textContent = "Entrar"; };
+        err.hidden = true;
+        if (code.replace(/[^A-Z0-9]/g, "").length < 8) return falhar("Digite o código completo, com 8 caracteres.");
+        btn.disabled = true; btn.textContent = "Entrando…";
+        try {
+          const unitId = await Cloud.joinAsEditor(code);
+          S.set({ unitId });
+          await saveNow();
+          close(); render();
+          toast("Agora você é mantenedor desta unidade.", "good", 5000);
+        } catch (e) { falhar(e?.message?.startsWith("Cód") || e?.message?.startsWith("Ess") || e?.message?.startsWith("Entre") ? e.message : authError(e)); }
+      };
+      inp.onkeydown = (e) => { if (e.key === "Enter") btn.onclick(); };
     },
   });
 }

@@ -5,13 +5,16 @@
    qualquer aparelho usando só o código.
    ------------------------------------------------------------
    Modelo de dados
-     codes/{CODIGO}                  { unitId, masterId }
+     codes/{CODIGO}                  { unitId, masterId, role? }  role "editor" = código de mantenedor
      units/{unitId}                  { code, name, place, color,
                                        allowOverlap, crossCheck,
                                        masterId, masterName,
+                                       editors[], editorNames{},
                                        people[], types[], updatedAt }
      units/{unitId}/escalas/{escalaId} { typeId, name, from, to, placeId, image… }
      units/{unitId}/turnos/{turnoId}   { escalaId, date, start, end, peopleIds[]… }
+     units/{unitId}/editors/{uid}      prova de entrada do mantenedor (guarda o código usado)
+     units/{unitId}/private/meta       { editorCode } — só o dono lê
    ============================================================ */
 const FB_VERSION = "12.17.1";
 
@@ -111,7 +114,8 @@ const Cloud = {
     return {
       code: u.code, name: u.name, place: u.place || "", color: u.color || "#0F5A50",
       allowOverlap: !!u.allowOverlap, crossCheck: u.crossCheck !== false,
-      masterId: u.masterId, masterName: (this.user?.displayName || ""),
+      masterId: u.masterId,
+      masterName: (this.user && u.masterId === this.user.uid) ? (this.user.displayName || "") : (u.masterName || ""),
       people: peopleOf(u.id).map((p) => ({ id: p.id, name: p.name, role: p.role || "", phone: p.phone || "", email: p.email || "", color: p.color, photo: p.photo || "" })),
       types: typesOf(u.id).map((t) => ({ id: t.id, name: t.name, color: t.color, placeId: t.placeId || "", dur: t.dur || 120, icon: t.icon || "tag", img: t.img || "", emoji: t.emoji || "" })),
       places: placesOf(u.id).map((p) => ({ id: p.id, name: p.name, detail: p.detail || "" })),
@@ -134,7 +138,7 @@ const Cloud = {
 
   /* ---------- escrita ---------- */
   async pushUnit(u) {
-    if (!this.on || !this.user || u.masterId !== this.user.uid) return;
+    if (!this.on || !this.user || !this._meu(u.id)) return;
     const { doc, setDoc } = this.fb;
     await setDoc(doc(this.db, "units", u.id), this.unitDoc(u), { merge: true });
   },
@@ -153,8 +157,14 @@ const Cloud = {
   },
   async dropUnit(u) {
     if (!this.on || !this.user || u.masterId !== this.user.uid) return;
-    const { doc, deleteDoc, collection, getDocs } = this.fb;
-    for (const col of ["escalas", "turnos"]) {
+    const { doc, deleteDoc, collection, getDocs, getDoc } = this.fb;
+    /* apaga também o código de mantenedor, se existir */
+    try {
+      const meta = await getDoc(doc(this.db, "units", u.id, "private", "meta"));
+      const ec = meta.exists() ? meta.data().editorCode : null;
+      if (ec) await deleteDoc(doc(this.db, "codes", ec));
+    } catch (e) { }
+    for (const col of ["escalas", "turnos", "editors", "private"]) {
       try {
         const qs = await getDocs(collection(this.db, "units", u.id, col));
         await Promise.all(qs.docs.map((d) => deleteDoc(d.ref)));
@@ -164,7 +174,7 @@ const Cloud = {
     try { await deleteDoc(doc(this.db, "units", u.id)); } catch (e) { }
     this.stop(u.id);
   },
-  _meu(unitId) { const u = byId(DB.units, unitId); return !!(u && this.user && u.masterId === this.user.uid); },
+  _meu(unitId) { const u = byId(DB.units, unitId); return !!(u && this.user && (u.masterId === this.user.uid || (u.editors || []).includes(this.user.uid))); },
   async pushEscalas(list) {
     if (!this.on || !this.user || !list?.length) return;
     const { doc, setDoc } = this.fb;
@@ -200,6 +210,63 @@ const Cloud = {
     return snap.exists() ? snap.data() : null;
   },
 
+  /* ---------- mantenedores (co-organizadores) ---------- */
+  /* código de mantenedor: separado do código de leitura, guardado onde só o dono lê */
+  async ensureEditorCode(u) {
+    const { doc, getDoc, setDoc } = this.fb;
+    const metaRef = doc(this.db, "units", u.id, "private", "meta");
+    const meta = await getDoc(metaRef);
+    let code = meta.exists() ? meta.data().editorCode : null;
+    if (code) return code;
+    for (let i = 0; i < 6; i++) {
+      code = newCode();
+      const ref = doc(this.db, "codes", code);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) { await setDoc(ref, { unitId: u.id, masterId: this.user.uid, role: "editor" }); break; }
+    }
+    await setDoc(metaRef, { editorCode: code }, { merge: true });
+    return code;
+  },
+  async rotateEditorCode(u) {
+    const { doc, getDoc, deleteDoc } = this.fb;
+    const metaRef = doc(this.db, "units", u.id, "private", "meta");
+    const meta = await getDoc(metaRef);
+    const antigo = meta.exists() ? meta.data().editorCode : null;
+    if (antigo) { try { await deleteDoc(doc(this.db, "codes", antigo)); } catch (e) { } }
+    try { await deleteDoc(metaRef); } catch (e) { }
+    return this.ensureEditorCode(u);
+  },
+  /* quem tem conta + código de mantenedor entra como co-organizador */
+  async joinAsEditor(code) {
+    const { doc, getDoc, setDoc, updateDoc, arrayUnion } = this.fb;
+    const me = this.user;
+    if (!me || me.isAnonymous) throw new Error("Entre com a sua conta de organizador primeiro.");
+    const rec = await this.lookupCode(code);
+    if (!rec) throw new Error("Código não encontrado.");
+    if (rec.role !== "editor") throw new Error("Esse é o código de leitura da equipe. Peça ao organizador o código de mantenedor.");
+    if (rec.masterId === me.uid) throw new Error("Essa unidade já é sua.");
+    /* 1) prova de entrada: as regras validam o código no servidor */
+    await setDoc(doc(this.db, "units", rec.unitId, "editors", me.uid), {
+      uid: me.uid, code: String(code).toUpperCase(), name: me.displayName || "", email: me.email || "", createdAt: Date.now(),
+    });
+    /* 2) entra na lista de mantenedores da unidade */
+    await updateDoc(doc(this.db, "units", rec.unitId), {
+      editors: arrayUnion(me.uid),
+      ["editorNames." + me.uid]: me.displayName || me.email || "Mantenedor",
+    });
+    const data = await this.fetchUnitOnce(rec.unitId);
+    if (data) { mergeUnitFromCloud(rec.unitId, data); this.watch(rec.unitId); }
+    return rec.unitId;
+  },
+  async removeEditor(u, uid) {
+    const { doc, updateDoc, deleteDoc, arrayRemove, deleteField } = this.fb;
+    await updateDoc(doc(this.db, "units", u.id), {
+      editors: arrayRemove(uid),
+      ["editorNames." + uid]: deleteField(),
+    });
+    try { await deleteDoc(doc(this.db, "units", u.id, "editors", uid)); } catch (e) { }
+  },
+
   /* escuta uma unidade e as escalas dela */
   watch(unitId) {
     if (!this.on || this.unsubs.has(unitId)) return;
@@ -225,24 +292,37 @@ const Cloud = {
   async watchMine() {
     if (!this.on || !this.user) return;
     const { collection, query, where, onSnapshot } = this.fb;
+    const limpar = (u) => {
+      DB.units = DB.units.filter((x) => x.id !== u.id);
+      DB.people = DB.people.filter((x) => x.unitId !== u.id);
+      DB.types = DB.types.filter((x) => x.unitId !== u.id);
+      DB.places = DB.places.filter((x) => x.unitId !== u.id);
+      DB.escalas = DB.escalas.filter((x) => x.unitId !== u.id);
+      DB.turnos = DB.turnos.filter((x) => x.unitId !== u.id);
+    };
     const q = query(collection(this.db, "units"), where("masterId", "==", this.user.uid));
     const un = onSnapshot(q, (qs) => {
       const ids = [];
       qs.forEach((d) => { ids.push(d.id); mergeUnitFromCloud(d.id, d.data()); this.watch(d.id); });
       /* remove do cache unidades apagadas em outro aparelho */
       for (const u of [...DB.units]) {
-        if (u.masterId === this.user.uid && !ids.includes(u.id)) {
-          DB.units = DB.units.filter((x) => x.id !== u.id);
-          DB.people = DB.people.filter((x) => x.unitId !== u.id);
-          DB.types = DB.types.filter((x) => x.unitId !== u.id);
-          DB.places = DB.places.filter((x) => x.unitId !== u.id);
-          DB.escalas = DB.escalas.filter((x) => x.unitId !== u.id);
-          DB.turnos = DB.turnos.filter((x) => x.unitId !== u.id);
-        }
+        if (u.masterId === this.user.uid && !ids.includes(u.id)) limpar(u);
       }
       save(); renderSoft();
     }, () => { });
     this.unsubs.set("__mine", un);
+    /* unidades onde sou mantenedor convidado */
+    const q2 = query(collection(this.db, "units"), where("editors", "array-contains", this.user.uid));
+    const un2 = onSnapshot(q2, (qs) => {
+      const ids = [];
+      qs.forEach((d) => { ids.push(d.id); mergeUnitFromCloud(d.id, d.data()); this.watch(d.id); });
+      /* fui removido (ou a unidade sumiu): tira do cache */
+      for (const u of [...DB.units]) {
+        if (u.masterId !== this.user.uid && (u.editors || []).includes(this.user.uid) && !ids.includes(u.id)) { this.stop(u.id); limpar(u); }
+      }
+      save(); renderSoft();
+    }, () => { });
+    this.unsubs.set("__editor", un2);
   },
   stop(id) { const f = this.unsubs.get(id); if (f) { f(); this.unsubs.delete(id); } },
   stopAll() { for (const f of this.unsubs.values()) { try { f(); } catch (e) { } } this.unsubs.clear(); },
@@ -250,11 +330,12 @@ const Cloud = {
 
 /* ---------- mescla nuvem → cache local ---------- */
 function mergeUnitFromCloud(unitId, d) {
-  const mine = Cloud.user && d.masterId === Cloud.user.uid;
+  const mine = Cloud.user && (d.masterId === Cloud.user.uid || (d.editors || []).includes(Cloud.user.uid));
   const existing = byId(DB.units, unitId);
   const u = {
     id: unitId, code: d.code, name: d.name, place: d.place || "", color: d.color || "#0F5A50",
     masterId: d.masterId, masterName: d.masterName || "", allowOverlap: !!d.allowOverlap,
+    editors: d.editors || [], editorNames: d.editorNames || {},
     crossCheck: d.crossCheck !== false, cloud: true, shared: !mine, syncedAt: Date.now(),
   };
   if (existing) Object.assign(existing, u); else DB.units.push(u);

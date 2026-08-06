@@ -208,6 +208,8 @@ function bindLogin() {
         const { collection, query, where, getDocs } = Cloud.fb;
         const qs = await getDocs(query(collection(Cloud.db, "units"), where("masterId", "==", user.uid)));
         qs.forEach((d) => mergeUnitFromCloud(d.id, d.data()));
+        const qs2 = await getDocs(query(collection(Cloud.db, "units"), where("editors", "array-contains", user.uid)));
+        qs2.forEach((d) => mergeUnitFromCloud(d.id, d.data()));
       } catch (e) { toast("Entrei, mas não consegui listar suas unidades. Confira as regras do Firestore.", "bad", 6000); }
       const u = unitsOf(user.uid)[0];
       S.set({ role: "master", masterId: user.uid, unitId: u?.id || null, personId: null, cloud: true });

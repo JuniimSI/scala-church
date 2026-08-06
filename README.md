@@ -27,7 +27,9 @@ todos os horários de todas as escalas juntos, que é como a equipe enxerga.
 no aparelho até sair.
 
 **Organizador (Master).** Cria conta, cria quantas unidades quiser, cadastra
-as pessoas da unidade, define os tipos de escala e monta as escalas.
+as pessoas da unidade, define os tipos de escala e monta as escalas. Pode
+convidar **mantenedores** — outras contas que editam tudo na unidade junto com
+ele (Ajustes › Mantenedores); só códigos e exclusão da unidade ficam com o dono.
 
 **O modelo.** Uma unidade tem tipos, pessoas e lugares. Uma **escala** é o
 container — "Fotografia · agosto", com tipo, período e capa. Dentro dela ficam

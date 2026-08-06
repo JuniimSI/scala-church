@@ -167,7 +167,7 @@ function sanearSessao() {
   const s = DB.session; if (!s) return;
   if (s.role !== "master" || !s.masterId) return;
   const u = byId(DB.units, s.unitId);
-  if (u && u.masterId !== s.masterId) s.unitId = (unitsOf(s.masterId)[0] || {}).id || null;
+  if (u && u.masterId !== s.masterId && !(u.editors || []).includes(s.masterId)) s.unitId = (unitsOf(s.masterId)[0] || {}).id || null;
 }
 
 /* troca o código de convite: invalida os convites antigos */
