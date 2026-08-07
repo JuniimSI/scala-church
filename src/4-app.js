@@ -21,7 +21,7 @@ function viewApp(tab, param) {
   const navTab = tab === "escala" ? "escalas" : tab;
   return `<div class="shell">
     <aside class="side">
-      <div class="mark"><i>${svg("bolt", "ico s")}</i> Escala</div>
+      <div class="mark"><i>${svg("bolt", "ico s")}</i> Escala <span class="tnum" style="font-size:11px;font-weight:600;color:var(--muted);align-self:flex-end;margin-bottom:2px">v${APP_VERSION}</span></div>
       <button class="unitpill" id="uswitch" style="width:100%;margin-bottom:10px">
         <span class="sig" style="background:${h(u.color)}">${h(initials(u.name))}</span>
         <b>${h(u.name)}</b>${svg("down", "ico s")}</button>

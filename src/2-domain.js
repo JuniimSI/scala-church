@@ -149,6 +149,7 @@ function migrarEventos(unitId, eventos) {
 }
 function migrarBanco() {
   DB.places = DB.places || [];
+  DB.groups = DB.groups || [];
   DB.escalas = DB.escalas || [];
   DB.turnos = DB.turnos || [];
   if ((DB.v || 1) >= 2) return false;
@@ -229,6 +230,13 @@ function seedDemo() {
   const nomes = ["Ana Beatriz", "Carlos Mendes", "Débora Lima", "Eduardo Rocha", "Fernanda Alves", "Gabriel Souza", "Helena Dias", "Igor Nascimento", "Júlia Prado", "Marcos Vinícius"];
   const P = nomes.map((n, i) => ({ id: uid("p_"), unitId: u.id, name: n, role: ["Voluntário", "Líder", "Voluntário", "Aprendiz"][i % 4], phone: "", email: "", color: GLASS[i % GLASS.length], photo: "", createdAt: Date.now() }));
   DB.people.push(...P);
+
+  const G = ["Louvor e som", "Apoio"].map((name) => ({ id: uid("g_"), unitId: u.id, name, createdAt: Date.now() }));
+  DB.groups.push(...G);
+  [T[0], T[4]].forEach((t) => { t.groupId = G[0].id; });
+  [T[2], T[3]].forEach((t) => { t.groupId = G[1].id; });
+  [0, 1, 3, 5, 9].forEach((i) => { P[i].groupId = G[0].id; });
+  [2, 6, 7, 8].forEach((i) => { P[i].groupId = G[1].id; });
 
   const mesAtual = today().slice(0, 7);
   const [Y, M] = mesAtual.split("-").map(Number);

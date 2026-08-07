@@ -21,7 +21,7 @@ function viewWelcome() {
   const semServidor = Cloud.status === "missing" || Cloud.status === "error";
   return `<div class="cover">
     ${coverRail()}
-    <div class="mark"><i>${svg("bolt", "ico s")}</i> Escala</div>
+    <div class="mark"><i>${svg("bolt", "ico s")}</i> Escala <span class="tnum" style="font-size:11px;font-weight:600;color:var(--muted);align-self:flex-end;margin-bottom:2px">v${APP_VERSION}</span></div>
     <h1>Quem serve,<br><em>quando serve</em>.</h1>
     <p class="lead">Monte escalas de qualquer tipo e compartilhe com a equipe por um código. Ninguém fica em dois lugares ao mesmo tempo.</p>
 

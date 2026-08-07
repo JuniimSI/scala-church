@@ -116,8 +116,9 @@ const Cloud = {
       allowOverlap: !!u.allowOverlap, crossCheck: u.crossCheck !== false,
       masterId: u.masterId,
       masterName: (this.user && u.masterId === this.user.uid) ? (this.user.displayName || "") : (u.masterName || ""),
-      people: peopleOf(u.id).map((p) => ({ id: p.id, name: p.name, role: p.role || "", phone: p.phone || "", email: p.email || "", color: p.color, photo: p.photo || "" })),
-      types: typesOf(u.id).map((t) => ({ id: t.id, name: t.name, color: t.color, placeId: t.placeId || "", dur: t.dur || 120, icon: t.icon || "tag", img: t.img || "", emoji: t.emoji || "" })),
+      people: peopleOf(u.id).map((p) => ({ id: p.id, name: p.name, role: p.role || "", groupId: p.groupId || "", phone: p.phone || "", email: p.email || "", color: p.color, photo: p.photo || "" })),
+      types: typesOf(u.id).map((t) => ({ id: t.id, name: t.name, color: t.color, placeId: t.placeId || "", groupId: t.groupId || "", dur: t.dur || 120, icon: t.icon || "tag", img: t.img || "", emoji: t.emoji || "" })),
+      groups: groupsOf(u.id).map((g) => ({ id: g.id, name: g.name })),
       places: placesOf(u.id).map((p) => ({ id: p.id, name: p.name, detail: p.detail || "" })),
       updatedAt: Date.now(),
     };
@@ -296,6 +297,7 @@ const Cloud = {
       DB.units = DB.units.filter((x) => x.id !== u.id);
       DB.people = DB.people.filter((x) => x.unitId !== u.id);
       DB.types = DB.types.filter((x) => x.unitId !== u.id);
+      DB.groups = DB.groups.filter((x) => x.unitId !== u.id);
       DB.places = DB.places.filter((x) => x.unitId !== u.id);
       DB.escalas = DB.escalas.filter((x) => x.unitId !== u.id);
       DB.turnos = DB.turnos.filter((x) => x.unitId !== u.id);
@@ -341,6 +343,7 @@ function mergeUnitFromCloud(unitId, d) {
   if (existing) Object.assign(existing, u); else DB.units.push(u);
   DB.people = DB.people.filter((p) => p.unitId !== unitId).concat((d.people || []).map((p) => ({ ...p, unitId })));
   DB.types = DB.types.filter((t) => t.unitId !== unitId).concat((d.types || []).map((t) => ({ ...t, unitId })));
+  DB.groups = DB.groups.filter((g) => g.unitId !== unitId).concat((d.groups || []).map((g) => ({ ...g, unitId })));
   DB.places = DB.places.filter((p) => p.unitId !== unitId).concat((d.places || []).map((p) => ({ ...p, unitId })));
 }
 

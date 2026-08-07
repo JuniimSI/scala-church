@@ -145,7 +145,7 @@ const Store = (() => {
 
 const KEY = "escala.db.v1";
 let DB = null;
-const blank = () => ({ v: 2, masters: [], units: [], people: [], types: [], places: [], escalas: [], turnos: [], session: null, prefs: { theme: "auto" } });
+const blank = () => ({ v: 2, masters: [], units: [], people: [], types: [], groups: [], places: [], escalas: [], turnos: [], session: null, prefs: { theme: "auto" } });
 let saveTimer = null;
 const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => Store.set(KEY, DB), 120); };
 const saveNow = () => { clearTimeout(saveTimer); return Store.set(KEY, DB); };
@@ -155,6 +155,7 @@ const unitsOf = (mid) => DB.units.filter((u) => u.masterId === mid || (u.editors
 const isUnitOwner = (u) => !!(u && DB.session?.masterId && u.masterId === DB.session.masterId);
 const peopleOf = (uid_) => DB.people.filter((p) => p.unitId === uid_ && !p.archived);
 const typesOf = (uid_) => DB.types.filter((t) => t.unitId === uid_);
+const groupsOf = (uid_) => DB.groups.filter((g) => g.unitId === uid_);
 const byId = (arr, id) => arr.find((x) => x.id === id);
 const unitByCode = (c) => DB.units.find((u) => u.code.toUpperCase() === String(c || "").toUpperCase().replace(/\s/g, ""));
 

@@ -27,6 +27,7 @@ function pageSettings(u) {
   <div class="list" style="margin-bottom:18px">
     <button class="li" id="gtipos">${svg("tag")}<span class="t"><b>Tipos de escala</b><small>${typesOf(u.id).length} ${typesOf(u.id).length === 1 ? "tipo" : "tipos"} · louvor, fotografia…</small></span>${svg("right")}</button>
     <button class="li" id="glugares">${svg("pin")}<span class="t"><b>Lugares</b><small>${placesOf(u.id).length} ${placesOf(u.id).length === 1 ? "lugar" : "lugares"} · onde as escalas acontecem</small></span>${svg("right")}</button>
+    <button class="li" id="ggrupos">${svg("users")}<span class="t"><b>Grupos</b><small>${groupsOf(u.id).length} ${groupsOf(u.id).length === 1 ? "grupo" : "grupos"} · FJU, suporte, EVG…</small></span>${svg("right")}</button>
     <button class="li" id="gpessoas">${svg("people")}<span class="t"><b>Pessoas</b><small>${peopleOf(u.id).length} cadastradas</small></span>${svg("right")}</button>
   </div>
 
@@ -76,7 +77,7 @@ function pageSettings(u) {
   </div>
 
   <button class="btn dang block" id="out">${svg("logout")} ${S.isMaster ? "Sair da conta" : "Sair desta unidade"}</button>
-  <p class="hint" style="text-align:center;margin-top:16px;line-height:1.6">Escala · ${DB.session?.demo
+  <p class="hint" style="text-align:center;margin-top:16px;line-height:1.6">Escala v${APP_VERSION} · ${DB.session?.demo
       ? "modo demonstração — nada aqui é salvo"
       : Cloud.on
         ? "sincronizado" + (Cloud.cfg?.projectId ? " · " + h(Cloud.cfg.projectId) : "")
@@ -89,6 +90,7 @@ function bindSettings(u) {
   $("#chpw") && ($("#chpw").onclick = trocarSenha);
   $("#gtipos") && ($("#gtipos").onclick = typesSheet);
   $("#glugares") && ($("#glugares").onclick = placesSheet);
+  $("#ggrupos") && ($("#ggrupos").onclick = groupsSheet);
   $("#gpessoas") && ($("#gpessoas").onclick = () => Router.go("/app/people"));
   $("#pub") && ($("#pub").onclick = async () => {
     if (!(await confirmSheet("Publicar " + u.name + "?", "Pessoas, tipos e escalas vão para o Firestore. A partir daí o código funciona em qualquer celular.", "Publicar"))) return;
@@ -157,6 +159,7 @@ function editUnit(u) {
         DB.units = DB.units.filter((x) => x.id !== u.id);
         DB.people = DB.people.filter((x) => x.unitId !== u.id);
         DB.types = DB.types.filter((x) => x.unitId !== u.id);
+        DB.groups = DB.groups.filter((x) => x.unitId !== u.id);
         DB.places = DB.places.filter((x) => x.unitId !== u.id);
         DB.escalas = DB.escalas.filter((x) => x.unitId !== u.id);
         DB.turnos = DB.turnos.filter((x) => x.unitId !== u.id);
@@ -420,7 +423,7 @@ async function startCloud() {
   } catch (e) { DB = blank(); }
   DB.prefs = DB.prefs || { theme: "auto" };
   DB.masters = DB.masters || []; DB.units = DB.units || []; DB.people = DB.people || [];
-  DB.types = DB.types || [];
+  DB.types = DB.types || []; DB.groups = DB.groups || [];
   const migrou = migrarBanco();
   sanearSessao();
   applyTheme();

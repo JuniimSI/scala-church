@@ -8,8 +8,9 @@ sem obrigar ninguém a criar conta.
 
 ```
 Unidade  (Igreja Universal — Sede, código ABCD-1234)
- ├─ Pessoas   quem pode ser escalado
- ├─ Tipos     fotografia, louvor, escolinha…
+ ├─ Grupos    FJU, suporte, EVG…
+ ├─ Pessoas   quem pode ser escalado  ← pertence a um grupo
+ ├─ Tipos     fotografia, louvor, escolinha…  ← pode ficar restrito a um grupo
  ├─ Lugares   templo, sala 2, entrada
  └─ Escalas   "Fotografia · agosto"  ← pertence a um tipo
      └─ Horários   dia + hora + pessoas + lugar
@@ -41,6 +42,12 @@ no fim do período.
 **Lugares são entidades.** Cadastre "Templo — palco", "Sala 2 — infantil" uma vez
 e escolha na hora de montar o horário. Dá para criar um lugar novo sem sair do
 editor, e cada tipo pode ter um lugar padrão.
+
+**Grupos.** Equipes dentro da unidade (FJU, suporte, EVG…), gerenciáveis em
+Ajustes › Grupos. Cada pessoa pertence a um grupo e cada tipo de escala pode
+ficar restrito a um grupo: no editor de horário só aparecem as pessoas daquele
+grupo. Tipo sem grupo mostra todo mundo; quem já estava no horário continua
+visível para poder ser removido.
 
 **Sem choque de horário.** Ao montar uma escala, quem já está ocupado naquele
 dia e faixa de horário aparece em vermelho no seletor, um aviso lista o conflito
@@ -249,14 +256,16 @@ separado por módulos fica em `src/` e é concatenado em `app.js`:
 
 | arquivo | conteúdo |
 |---|---|
+| `src/0-version.js` | `APP_VERSION` — atualizada pelo hook `post-commit`, não edite na mão |
 | `src/1-core.js` | utilidades, datas, ícones, armazenamento, sheets, roteador |
 | `src/2-domain.js` | conflitos, recorrência, `.ics`, empacotamento do convite |
 | `src/2b-cloud.js` | Firebase: auth, Firestore, escuta em tempo real, configuração |
 | `config.example.js` | modelo do `config.js` (que fica fora do repositório) |
 | `hooks/pre-commit` | roda `build.py` antes de todo commit (ative com `git config core.hooksPath hooks`) |
+| `hooks/post-commit` | incrementa a versão (semver) conforme a mensagem do commit e corrige o commit com `--amend` |
 | `src/3-entry.js` | capa, código, login, cadastro, "quem é você" |
 | `src/4-app.js` | casca, lista de escalas, detalhe, agenda, calendário |
-| `src/5-manage.js` | pessoas, tipos, lugares, editores de escala e horário |
+| `src/5-manage.js` | pessoas, tipos, grupos, lugares, editores de escala e horário |
 | `src/6-settings.js` | ajustes, convite, backup, tema, PWA, boot |
 
 Para reconstruir depois de editar `src/` (a ordem alfabética dos arquivos é a
@@ -277,3 +286,19 @@ commit e inclui o `index.html` regenerado. Ative uma vez por clone:
 ```bash
 git config core.hooksPath hooks
 ```
+
+## Versão do app
+
+A versão aparece ao lado do nome **Escala** no topo do app e vem de
+`src/0-version.js` (`APP_VERSION`). O hook `hooks/post-commit` incrementa a
+versão a cada commit, seguindo a mensagem (Conventional Commits):
+
+| mensagem | bump |
+|---|---|
+| `BREAKING CHANGE` no corpo ou `tipo!:` no título | **major** |
+| `feat: …` | **minor** |
+| qualquer outra (`fix:`, `docs:`, `chore:`…) | **patch** |
+
+O bump entra no próprio commit via `--amend`. Merges, `fixup!`/`squash!` e
+commits no meio de rebase/cherry-pick não incrementam; se o commit já alterou
+`src/0-version.js` (bump manual), o hook respeita e não mexe.

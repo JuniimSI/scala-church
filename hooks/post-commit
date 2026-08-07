@@ -1,0 +1,51 @@
+#!/bin/sh
+# Incrementa a versão do app (semver) a cada commit, conforme a mensagem:
+#   BREAKING CHANGE / "tipo!:"  -> major
+#   feat:                       -> minor
+#   qualquer outra coisa        -> patch
+# Roda depois do commit e o corrige com --amend, incluindo o bump nele mesmo.
+# Ativação (uma vez por clone):  git config core.hooksPath hooks
+
+VFILE="src/0-version.js"
+GITDIR=$(git rev-parse --git-dir)
+
+# não mexe no meio de rebase / cherry-pick / merge
+if [ -d "$GITDIR/rebase-merge" ] || [ -d "$GITDIR/rebase-apply" ] || [ -f "$GITDIR/CHERRY_PICK_HEAD" ] || [ -f "$GITDIR/MERGE_HEAD" ]; then exit 0; fi
+# primeiro commit do repositório: nada para comparar
+git rev-parse -q --verify HEAD^ >/dev/null 2>&1 || exit 0
+# se a versão já mudou neste commit, o bump já aconteceu (evita loop do --amend)
+git diff --quiet HEAD^ HEAD -- "$VFILE" || exit 0
+
+FIRST=$(git log -1 --pretty=%s)
+case "$FIRST" in
+  Merge\ *|fixup!*|squash!*|"") exit 0 ;;
+esac
+
+CUR=$(sed -n 's/.*APP_VERSION = "\([0-9]*\.[0-9]*\.[0-9]*\)".*/\1/p' "$VFILE")
+[ -z "$CUR" ] && { echo "post-commit: APP_VERSION não encontrada em $VFILE" >&2; exit 0; }
+
+MAJOR=${CUR%%.*}
+REST=${CUR#*.}
+MINOR=${REST%%.*}
+PATCH=${REST#*.}
+
+if git log -1 --pretty=%B | grep -q "BREAKING CHANGE" || echo "$FIRST" | grep -qE '^[a-z]+(\([^)]*\))?!:'; then
+  MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0
+elif echo "$FIRST" | grep -qE '^feat(\([^)]*\))?:'; then
+  MINOR=$((MINOR + 1)); PATCH=0
+else
+  PATCH=$((PATCH + 1))
+fi
+
+NEW="$MAJOR.$MINOR.$PATCH"
+sed -i "s/APP_VERSION = \"$CUR\"/APP_VERSION = \"$NEW\"/" "$VFILE"
+
+if command -v py >/dev/null 2>&1; then
+  py -3 build.py >/dev/null || exit 0
+elif command -v python3 >/dev/null 2>&1; then
+  python3 build.py >/dev/null || exit 0
+fi
+
+git add "$VFILE" index.html
+git commit --amend --no-edit --no-verify --quiet
+echo "post-commit: versão $CUR -> $NEW"

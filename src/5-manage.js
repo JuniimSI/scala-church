@@ -14,7 +14,7 @@ function pagePeople(u) {
     const n = carga(p);
     return `<button class="li" data-per="${p.id}">
       <span class="av" style="background:${h(p.color)}${p.photo ? `;background-image:url(${h(p.photo)})` : ""}">${p.photo ? "" : h(initials(p.name))}</span>
-      <span class="t"><b>${h(p.name)}</b><small>${h(p.role || "Sem função definida")}</small></span>
+      <span class="t"><b>${h(p.name)}</b><small>${h([p.role || "Sem função definida", byId(DB.groups, p.groupId)?.name].filter(Boolean).join(" · "))}</small></span>
       <span class="badge" style="${n === 0 ? "" : n > 6 ? "background:var(--warn-soft);color:var(--warn)" : "background:var(--brand-soft);color:var(--brand)"}">${n}×</span>
     </button>`;
   }).join("")}</div>` : emptyState("Nenhuma pessoa ainda", "Cadastre a equipe para poder escalar e checar conflitos.", canEdit ? "Cadastrar pessoa" : "", "people")}
@@ -35,7 +35,7 @@ function personSheet(id) {
     title: p.name,
     body: `<div style="display:flex;gap:14px;align-items:center;margin-bottom:16px">
       <span class="av" style="width:56px;height:56px;font-size:20px;background:${h(p.color)}${p.photo ? `;background-image:url(${h(p.photo)})` : ""}">${p.photo ? "" : h(initials(p.name))}</span>
-      <div><div style="font-weight:600;font-size:15px">${h(p.role || "Sem função definida")}</div>
+      <div><div style="font-weight:600;font-size:15px">${h([p.role || "Sem função definida", byId(DB.groups, p.groupId)?.name].filter(Boolean).join(" · "))}</div>
       <div style="color:var(--muted);font-size:13.5px">${h([p.phone, p.email].filter(Boolean).join(" · ") || "Sem contato cadastrado")}</div></div></div>
     <div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin-bottom:8px">Próximos horários</div>
     ${next.length ? next.map((t) => `<div style="display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)">
@@ -63,10 +63,15 @@ function personSheet(id) {
 function editPerson(id) {
   const u = S.unit, p = id ? byId(DB.people, id) : null;
   const c = p?.color || GLASS[peopleOf(u.id).length % GLASS.length];
+  const grupos = groupsOf(u.id).sort((a, b) => a.name.localeCompare(b.name, "pt"));
   sheet({
     title: p ? "Editar pessoa" : "Nova pessoa",
     body: `<label class="field"><span class="lb">Nome</span><input class="inp" id="n" value="${h(p?.name || "")}" placeholder="Nome completo"></label>
-      <label class="field"><span class="lb">Função na equipe</span><input class="inp" id="r" value="${h(p?.role || "")}" placeholder="Ex.: baterista, fotógrafo, professora"></label>
+      <div class="row"><label class="field"><span class="lb">Função na equipe</span><input class="inp" id="r" value="${h(p?.role || "")}" placeholder="Ex.: baterista, fotógrafo, professora"></label>
+      <label class="field"><span class="lb">Grupo</span><select class="inp" id="gp">
+        <option value="">Sem grupo</option>
+        ${grupos.map((g) => `<option value="${g.id}" ${g.id === p?.groupId ? "selected" : ""}>${h(g.name)}</option>`).join("")}</select></label></div>
+      ${grupos.length ? "" : `<div class="hint" style="margin:-8px 2px 14px">Crie grupos em Ajustes › Grupos para separar as equipes (FJU, suporte, EVG…).</div>`}
       <div class="row"><label class="field"><span class="lb">Telefone</span><input class="inp" id="t" value="${h(p?.phone || "")}" inputmode="tel" placeholder="(00) 00000-0000"></label>
       <label class="field"><span class="lb">E-mail</span><input class="inp" id="e" value="${h(p?.email || "")}" type="email" placeholder="opcional"></label></div>
       <div class="field"><span class="lb">Cor</span><div class="swatches">${GLASS.map((g) => `<button class="sw" style="background:${g}" data-c="${g}" aria-pressed="${g === c}" aria-label="Cor"></button>`).join("")}</div></div>
@@ -79,7 +84,7 @@ function editPerson(id) {
       el.querySelector("#ok").onclick = () => {
         const name = el.querySelector("#n").value.trim();
         if (!name) return toast("Escreva o nome.", "bad");
-        const data = { name, role: el.querySelector("#r").value.trim(), phone: el.querySelector("#t").value.trim(), email: el.querySelector("#e").value.trim(), color, photo };
+        const data = { name, role: el.querySelector("#r").value.trim(), groupId: el.querySelector("#gp").value, phone: el.querySelector("#t").value.trim(), email: el.querySelector("#e").value.trim(), color, photo };
         if (p) Object.assign(p, data);
         else DB.people.push({ id: uid("p_"), unitId: u.id, createdAt: Date.now(), ...data });
         save(); syncUnit(u); close(); render(); toast(p ? "Pessoa atualizada." : "Pessoa cadastrada.", "good");
@@ -155,6 +160,55 @@ function editPlace(id, aoSalvar) {
   });
 }
 
+/* ---------- Grupos ---------- */
+function groupsSheet() {
+  const u = S.unit, canEdit = S.isMaster && !u.shared;
+  const lista = groupsOf(u.id).sort((a, b) => a.name.localeCompare(b.name, "pt"));
+  const uso = (g) => peopleOf(u.id).filter((p) => p.groupId === g.id).length;
+  const tps = (g) => typesOf(u.id).filter((t) => t.groupId === g.id).length;
+  sheet({
+    title: "Grupos",
+    body: `<p style="color:var(--ink-2);margin:0 0 14px;line-height:1.55">Equipes dentro da unidade — FJU, suporte, EVG… Cada pessoa pertence a um grupo, e cada tipo de escala pode ficar restrito a um grupo: nos horários, só aparecem as pessoas daquele grupo.</p>
+      ${lista.length ? `<div class="list">${lista.map((g) => `<button class="li" data-gr="${g.id}">${svg("users")}
+        <span class="t"><b>${h(g.name)}</b><small>${uso(g)} ${uso(g) === 1 ? "pessoa" : "pessoas"} · ${tps(g)} ${tps(g) === 1 ? "tipo" : "tipos"} de escala</small></span>
+        ${svg("right")}</button>`).join("")}</div>`
+      : `<p class="hint">Nenhum grupo cadastrado ainda.</p>`}`,
+    foot: canEdit ? `<button class="btn pri block" id="novo">${svg("plus")} Novo grupo</button>` : `<button class="btn block" data-close>Fechar</button>`,
+    onMount(el, close) {
+      el.querySelectorAll("[data-gr]").forEach((b) => b.onclick = () => { if (canEdit) { close(); editGroup(b.dataset.gr); } });
+      el.querySelector("#novo") && (el.querySelector("#novo").onclick = () => { close(); editGroup(null); });
+    },
+  });
+}
+function editGroup(id) {
+  const u = S.unit, g = id ? byId(DB.groups, id) : null;
+  sheet({
+    title: g ? "Editar grupo" : "Novo grupo",
+    body: `<label class="field"><span class="lb">Nome</span><input class="inp" id="n" value="${h(g?.name || "")}" placeholder="Ex.: FJU, suporte, EVG"></label>`,
+    foot: `${g ? `<button class="btn dang" id="del">${svg("trash", "ico s")}</button>` : ""}<button class="btn" data-close>Cancelar</button><button class="btn pri" id="ok">${g ? "Salvar" : "Criar"}</button>`,
+    onMount(el, close) {
+      el.querySelector("#del") && (el.querySelector("#del").onclick = async () => {
+        const np = peopleOf(u.id).filter((p) => p.groupId === g.id).length;
+        const nt = typesOf(u.id).filter((t) => t.groupId === g.id).length;
+        if (!(await confirmSheet("Apagar o grupo " + g.name + "?",
+          np || nt ? `${np} ${np === 1 ? "pessoa" : "pessoas"} e ${nt} ${nt === 1 ? "tipo ficam" : "tipos ficam"} sem grupo.` : "Nada usa esse grupo.",
+          "Apagar", true))) return;
+        DB.groups = DB.groups.filter((x) => x.id !== g.id);
+        DB.people.forEach((p) => { if (p.groupId === g.id) p.groupId = ""; });
+        DB.types.forEach((t) => { if (t.groupId === g.id) t.groupId = ""; });
+        save(); syncUnit(u); close(); render(); toast("Grupo apagado.");
+      });
+      el.querySelector("#ok").onclick = () => {
+        const name = el.querySelector("#n").value.trim();
+        if (!name) return toast("Dê um nome ao grupo.", "bad");
+        if (g) g.name = name;
+        else DB.groups.push({ id: uid("g_"), unitId: u.id, name, createdAt: Date.now() });
+        save(); syncUnit(u); close(); render(); toast(g ? "Grupo atualizado." : "Grupo criado.", "good");
+      };
+    },
+  });
+}
+
 /* ---------- Tipos ---------- */
 function typesSheet() {
   const u = S.unit, canEdit = S.isMaster && !u.shared;
@@ -165,7 +219,7 @@ function typesSheet() {
     body: `<p style="color:var(--ink-2);margin:0 0 14px;line-height:1.55">Louvor, fotografia, limpeza, plantão… o que a equipe precisar. Cada escala pertence a um tipo.</p>
       <div class="tiles">${ts.map((t) => `<button class="tile" data-ty="${t.id}" style="--c:${h(t.color)}">
         <span class="ic">${typeGlyph(t, 22)}</span><b>${h(t.name)}</b>
-        <small>${uso(t)} ${uso(t) === 1 ? "escala" : "escalas"}</small></button>`).join("")}
+        <small>${uso(t)} ${uso(t) === 1 ? "escala" : "escalas"}${byId(DB.groups, t.groupId) ? " · " + h(byId(DB.groups, t.groupId).name) : ""}</small></button>`).join("")}
       ${canEdit ? `<button class="tile" id="addt" style="--c:var(--muted);border-style:dashed"><span class="ic" style="background:var(--surface-3);color:var(--ink-2)">${svg("plus")}</span><b>Novo tipo</b><small>Adicionar categoria</small></button>` : ""}</div>`,
     onMount(el, close) {
       el.querySelectorAll("[data-ty]").forEach((b) => b.onclick = () => { close(); editType(b.dataset.ty); });
@@ -179,6 +233,7 @@ function editType(id) {
   const ro = !S.isMaster || u.shared;
   let color = t?.color || GLASS[typesOf(u.id).length % GLASS.length], icon = t?.icon || "tag";
   const lugares = placesOf(u.id);
+  const grupos = groupsOf(u.id).sort((a, b) => a.name.localeCompare(b.name, "pt"));
   sheet({
     title: t ? "Editar tipo" : "Novo tipo de escala",
     body: `<label class="field"><span class="lb">Nome</span><input class="inp" id="n" value="${h(t?.name || "")}" placeholder="Ex.: Fotografia" ${ro ? "disabled" : ""}></label>
@@ -187,6 +242,10 @@ function editType(id) {
         <option value="">Nenhum</option>
         ${lugares.map((l) => `<option value="${l.id}" ${l.id === t?.placeId ? "selected" : ""}>${h(l.name)}</option>`).join("")}</select></label>
       <label class="field"><span class="lb">Duração padrão (min)</span><input class="inp tnum" id="d" type="number" min="15" step="15" value="${t?.dur || 120}" ${ro ? "disabled" : ""}></label></div>
+      <label class="field"><span class="lb">Grupo</span><select class="inp" id="gp" ${ro ? "disabled" : ""}>
+        <option value="">Todos (sem grupo)</option>
+        ${grupos.map((g) => `<option value="${g.id}" ${g.id === t?.groupId ? "selected" : ""}>${h(g.name)}</option>`).join("")}</select>
+        <div class="hint">Nos horários das escalas deste tipo, só aparecem pessoas desse grupo.</div></label>
       <div class="field"><span class="lb">Cor</span><div class="swatches">${GLASS.map((g) => `<button class="sw" style="background:${g}" data-c="${g}" aria-pressed="${g === color}" aria-label="Cor" ${ro ? "disabled" : ""}></button>`).join("")}</div></div>
       <div class="field"><span class="lb">Símbolo</span>
         <div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">
@@ -229,7 +288,7 @@ function editType(id) {
       el.querySelector("#ok").onclick = () => {
         const name = el.querySelector("#n").value.trim();
         if (!name) return toast("Dê um nome ao tipo.", "bad");
-        const data = { name, placeId: el.querySelector("#lp").value, dur: +el.querySelector("#d").value || 120, color, icon, img, emoji };
+        const data = { name, placeId: el.querySelector("#lp").value, groupId: el.querySelector("#gp").value, dur: +el.querySelector("#d").value || 120, color, icon, img, emoji };
         if (t) Object.assign(t, data); else DB.types.push({ id: uid("t_"), unitId: u.id, ...data });
         save(); syncUnit(u); close(); render(); toast(t ? "Tipo atualizado." : "Tipo criado.", "good");
       };
@@ -314,7 +373,11 @@ function editTurno(escalaId, id) {
     peopleIds: [...(t?.peopleIds || [])],
     notes: t?.notes || "", status: t?.status || "confirmed",
   };
-  const ppl = peopleOf(u.id).sort((a, b) => a.name.localeCompare(b.name, "pt"));
+  /* o grupo do tipo restringe quem pode servir; quem já está no horário continua visível para poder ser removido */
+  const grupo = tipo?.groupId ? byId(DB.groups, tipo.groupId) : null;
+  const ppl = peopleOf(u.id)
+    .filter((p) => !grupo || p.groupId === grupo.id || d.peopleIds.includes(p.id))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt"));
   const lugares = placesOf(u.id);
 
   sheet({
@@ -332,8 +395,8 @@ function editTurno(escalaId, id) {
       <div class="field"><span class="lb">Quem serve <span id="pc" style="text-transform:none;letter-spacing:0;color:var(--muted);font-weight:500"></span></span>
         <div class="picker" id="pk">${ppl.length ? ppl.map((p) => `<button class="pchip" data-p="${p.id}" aria-pressed="${d.peopleIds.includes(p.id)}">
           <span class="av" style="background:${h(p.color)}${p.photo ? `;background-image:url(${h(p.photo)})` : ""}">${p.photo ? "" : h(initials(p.name))}</span>${h(p.name)}</button>`).join("")
-          : `<span class="hint">Nenhuma pessoa cadastrada. Cadastre em Pessoas.</span>`}</div>
-        <div class="hint">Nomes em vermelho já estão ocupados nesse dia e horário, em qualquer escala da unidade.</div></div>
+          : `<span class="hint">${grupo ? `Nenhuma pessoa no grupo ${h(grupo.name)}. Ajuste o grupo das pessoas em Pessoas.` : "Nenhuma pessoa cadastrada. Cadastre em Pessoas."}</span>`}</div>
+        <div class="hint">${grupo ? `Mostrando só o grupo <b>${h(grupo.name)}</b>. ` : ""}Nomes em vermelho já estão ocupados nesse dia e horário, em qualquer escala da unidade.</div></div>
       <label class="field"><span class="lb">Situação</span><select class="inp" id="st"><option value="confirmed" ${d.status === "confirmed" ? "selected" : ""}>Confirmado</option><option value="tentative" ${d.status === "tentative" ? "selected" : ""}>A confirmar</option></select></label>
       <label class="field"><span class="lb">Observações</span><textarea class="inp" id="nt" placeholder="O que levar, ponto de encontro…">${h(d.notes)}</textarea></label>
       ${!t ? `<label class="field" style="display:flex;align-items:center;gap:10px;cursor:pointer">
