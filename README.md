@@ -4,7 +4,7 @@ App instalável (PWA) para montar escalas de qualquer tipo — louvor, fotografi
 escolinha, recepção, limpeza, plantão — e compartilhar com a equipe por um código,
 sem obrigar ninguém a criar conta.
 
-## Como as coisas se organizam
+## Como as coisas se organizam?
 
 ```
 Unidade  (Igreja Universal — Sede, código ABCD-1234)
