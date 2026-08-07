@@ -152,6 +152,10 @@ function migrarBanco() {
   DB.groups = DB.groups || [];
   DB.escalas = DB.escalas || [];
   DB.turnos = DB.turnos || [];
+  /* pessoa: grupo único (groupId) virou lista (groupIds) */
+  for (const p of DB.people) {
+    if (p.groupId !== undefined) { if (p.groupId && !(p.groupIds || []).includes(p.groupId)) p.groupIds = [...(p.groupIds || []), p.groupId]; delete p.groupId; }
+  }
   if ((DB.v || 1) >= 2) return false;
   for (const t of DB.types) {
     if (t.place && !t.placeId) { t.placeId = acharOuCriarLugar(t.unitId, t.place); delete t.place; }
@@ -235,8 +239,9 @@ function seedDemo() {
   DB.groups.push(...G);
   [T[0], T[4]].forEach((t) => { t.groupId = G[0].id; });
   [T[2], T[3]].forEach((t) => { t.groupId = G[1].id; });
-  [0, 1, 3, 5, 9].forEach((i) => { P[i].groupId = G[0].id; });
-  [2, 6, 7, 8].forEach((i) => { P[i].groupId = G[1].id; });
+  [0, 1, 3, 5, 9].forEach((i) => { P[i].groupIds = [G[0].id]; });
+  [2, 6, 7, 8].forEach((i) => { P[i].groupIds = [G[1].id]; });
+  P[1].groupIds.push(G[1].id); /* Carlos serve nos dois grupos */
 
   const mesAtual = today().slice(0, 7);
   const [Y, M] = mesAtual.split("-").map(Number);

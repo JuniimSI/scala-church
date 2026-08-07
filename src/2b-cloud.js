@@ -116,7 +116,7 @@ const Cloud = {
       allowOverlap: !!u.allowOverlap, crossCheck: u.crossCheck !== false,
       masterId: u.masterId,
       masterName: (this.user && u.masterId === this.user.uid) ? (this.user.displayName || "") : (u.masterName || ""),
-      people: peopleOf(u.id).map((p) => ({ id: p.id, name: p.name, role: p.role || "", groupId: p.groupId || "", phone: p.phone || "", email: p.email || "", color: p.color, photo: p.photo || "" })),
+      people: peopleOf(u.id).map((p) => ({ id: p.id, name: p.name, role: p.role || "", groupIds: p.groupIds || [], phone: p.phone || "", email: p.email || "", color: p.color, photo: p.photo || "" })),
       types: typesOf(u.id).map((t) => ({ id: t.id, name: t.name, color: t.color, placeId: t.placeId || "", groupId: t.groupId || "", dur: t.dur || 120, icon: t.icon || "tag", img: t.img || "", emoji: t.emoji || "" })),
       groups: groupsOf(u.id).map((g) => ({ id: g.id, name: g.name })),
       places: placesOf(u.id).map((p) => ({ id: p.id, name: p.name, detail: p.detail || "" })),
@@ -341,7 +341,12 @@ function mergeUnitFromCloud(unitId, d) {
     crossCheck: d.crossCheck !== false, cloud: true, shared: !mine, syncedAt: Date.now(),
   };
   if (existing) Object.assign(existing, u); else DB.units.push(u);
-  DB.people = DB.people.filter((p) => p.unitId !== unitId).concat((d.people || []).map((p) => ({ ...p, unitId })));
+  DB.people = DB.people.filter((p) => p.unitId !== unitId).concat((d.people || []).map((p) => {
+    const m = { ...p, unitId };
+    /* docs escritos por versões antigas ainda trazem groupId único */
+    if (m.groupId !== undefined) { if (m.groupId && !(m.groupIds || []).includes(m.groupId)) m.groupIds = [...(m.groupIds || []), m.groupId]; delete m.groupId; }
+    return m;
+  }));
   DB.types = DB.types.filter((t) => t.unitId !== unitId).concat((d.types || []).map((t) => ({ ...t, unitId })));
   DB.groups = DB.groups.filter((g) => g.unitId !== unitId).concat((d.groups || []).map((g) => ({ ...g, unitId })));
   DB.places = DB.places.filter((p) => p.unitId !== unitId).concat((d.places || []).map((p) => ({ ...p, unitId })));

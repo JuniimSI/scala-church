@@ -9,7 +9,7 @@ sem obrigar ninguém a criar conta.
 ```
 Unidade  (Igreja Universal — Sede, código ABCD-1234)
  ├─ Grupos    FJU, suporte, EVG…
- ├─ Pessoas   quem pode ser escalado  ← pertence a um grupo
+ ├─ Pessoas   quem pode ser escalado  ← pode estar em vários grupos
  ├─ Tipos     fotografia, louvor, escolinha…  ← pode ficar restrito a um grupo
  ├─ Lugares   templo, sala 2, entrada
  └─ Escalas   "Fotografia · agosto"  ← pertence a um tipo
@@ -44,10 +44,10 @@ e escolha na hora de montar o horário. Dá para criar um lugar novo sem sair do
 editor, e cada tipo pode ter um lugar padrão.
 
 **Grupos.** Equipes dentro da unidade (FJU, suporte, EVG…), gerenciáveis em
-Ajustes › Grupos. Cada pessoa pertence a um grupo e cada tipo de escala pode
-ficar restrito a um grupo: no editor de horário só aparecem as pessoas daquele
-grupo. Tipo sem grupo mostra todo mundo; quem já estava no horário continua
-visível para poder ser removido.
+Ajustes › Grupos. Cada pessoa pode estar em vários grupos e cada tipo de escala
+pode ficar restrito a um grupo: no editor de horário só aparecem as pessoas
+daquele grupo. Tipo sem grupo mostra todo mundo; quem já estava no horário
+continua visível para poder ser removido.
 
 **Sem choque de horário.** Ao montar uma escala, quem já está ocupado naquele
 dia e faixa de horário aparece em vermelho no seletor, um aviso lista o conflito

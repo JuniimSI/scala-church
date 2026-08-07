@@ -14,7 +14,7 @@ function pagePeople(u) {
     const n = carga(p);
     return `<button class="li" data-per="${p.id}">
       <span class="av" style="background:${h(p.color)}${p.photo ? `;background-image:url(${h(p.photo)})` : ""}">${p.photo ? "" : h(initials(p.name))}</span>
-      <span class="t"><b>${h(p.name)}</b><small>${h([p.role || "Sem função definida", byId(DB.groups, p.groupId)?.name].filter(Boolean).join(" · "))}</small></span>
+      <span class="t"><b>${h(p.name)}</b><small>${h([p.role || "Sem função definida", nomesGrupos(p)].filter(Boolean).join(" · "))}</small></span>
       <span class="badge" style="${n === 0 ? "" : n > 6 ? "background:var(--warn-soft);color:var(--warn)" : "background:var(--brand-soft);color:var(--brand)"}">${n}×</span>
     </button>`;
   }).join("")}</div>` : emptyState("Nenhuma pessoa ainda", "Cadastre a equipe para poder escalar e checar conflitos.", canEdit ? "Cadastrar pessoa" : "", "people")}
@@ -35,7 +35,7 @@ function personSheet(id) {
     title: p.name,
     body: `<div style="display:flex;gap:14px;align-items:center;margin-bottom:16px">
       <span class="av" style="width:56px;height:56px;font-size:20px;background:${h(p.color)}${p.photo ? `;background-image:url(${h(p.photo)})` : ""}">${p.photo ? "" : h(initials(p.name))}</span>
-      <div><div style="font-weight:600;font-size:15px">${h([p.role || "Sem função definida", byId(DB.groups, p.groupId)?.name].filter(Boolean).join(" · "))}</div>
+      <div><div style="font-weight:600;font-size:15px">${h([p.role || "Sem função definida", nomesGrupos(p)].filter(Boolean).join(" · "))}</div>
       <div style="color:var(--muted);font-size:13.5px">${h([p.phone, p.email].filter(Boolean).join(" · ") || "Sem contato cadastrado")}</div></div></div>
     <div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin-bottom:8px">Próximos horários</div>
     ${next.length ? next.map((t) => `<div style="display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)">
@@ -67,24 +67,29 @@ function editPerson(id) {
   sheet({
     title: p ? "Editar pessoa" : "Nova pessoa",
     body: `<label class="field"><span class="lb">Nome</span><input class="inp" id="n" value="${h(p?.name || "")}" placeholder="Nome completo"></label>
-      <div class="row"><label class="field"><span class="lb">Função na equipe</span><input class="inp" id="r" value="${h(p?.role || "")}" placeholder="Ex.: baterista, fotógrafo, professora"></label>
-      <label class="field"><span class="lb">Grupo</span><select class="inp" id="gp">
-        <option value="">Sem grupo</option>
-        ${grupos.map((g) => `<option value="${g.id}" ${g.id === p?.groupId ? "selected" : ""}>${h(g.name)}</option>`).join("")}</select></label></div>
-      ${grupos.length ? "" : `<div class="hint" style="margin:-8px 2px 14px">Crie grupos em Ajustes › Grupos para separar as equipes (FJU, suporte, EVG…).</div>`}
+      <label class="field"><span class="lb">Função na equipe</span><input class="inp" id="r" value="${h(p?.role || "")}" placeholder="Ex.: baterista, fotógrafo, professora"></label>
+      <div class="field"><span class="lb">Grupos</span>
+        <div class="picker" id="gps">${grupos.length ? grupos.map((g) => `<button class="pchip" data-g="${g.id}" aria-pressed="${(p?.groupIds || []).includes(g.id)}">${h(g.name)}</button>`).join("")
+        : `<span class="hint">Nenhum grupo ainda. Crie em Ajustes › Grupos para separar as equipes (FJU, suporte, EVG…).</span>`}</div>
+        ${grupos.length ? `<div class="hint">A pessoa pode estar em mais de um grupo, e aparece nos horários das escalas desses grupos.</div>` : ""}</div>
       <div class="row"><label class="field"><span class="lb">Telefone</span><input class="inp" id="t" value="${h(p?.phone || "")}" inputmode="tel" placeholder="(00) 00000-0000"></label>
       <label class="field"><span class="lb">E-mail</span><input class="inp" id="e" value="${h(p?.email || "")}" type="email" placeholder="opcional"></label></div>
       <div class="field"><span class="lb">Cor</span><div class="swatches">${GLASS.map((g) => `<button class="sw" style="background:${g}" data-c="${g}" aria-pressed="${g === c}" aria-label="Cor"></button>`).join("")}</div></div>
       <div class="field"><span class="lb">Foto</span><input type="file" accept="image/*" id="ph" class="inp" style="padding:11px 12px;height:auto"><div class="hint">Opcional. Reduzida e guardada no aparelho.</div></div>`,
     foot: `<button class="btn" data-close>Cancelar</button><button class="btn pri" id="ok">${p ? "Salvar" : "Cadastrar"}</button>`,
     onMount(el, close) {
-      let color = c, photo = p?.photo || "";
+      let color = c, photo = p?.photo || "", groupIds = [...(p?.groupIds || [])];
+      el.querySelectorAll("[data-g]").forEach((b) => b.onclick = () => {
+        const gid = b.dataset.g;
+        groupIds = groupIds.includes(gid) ? groupIds.filter((x) => x !== gid) : [...groupIds, gid];
+        b.setAttribute("aria-pressed", groupIds.includes(gid));
+      });
       el.querySelectorAll("[data-c]").forEach((b) => b.onclick = () => { color = b.dataset.c; el.querySelectorAll("[data-c]").forEach((x) => x.setAttribute("aria-pressed", x === b)); });
       el.querySelector("#ph").onchange = async (ev) => { const f = ev.target.files[0]; if (f) { photo = await shrink(f, 200); toast("Foto pronta."); } };
       el.querySelector("#ok").onclick = () => {
         const name = el.querySelector("#n").value.trim();
         if (!name) return toast("Escreva o nome.", "bad");
-        const data = { name, role: el.querySelector("#r").value.trim(), groupId: el.querySelector("#gp").value, phone: el.querySelector("#t").value.trim(), email: el.querySelector("#e").value.trim(), color, photo };
+        const data = { name, role: el.querySelector("#r").value.trim(), groupIds, phone: el.querySelector("#t").value.trim(), email: el.querySelector("#e").value.trim(), color, photo };
         if (p) Object.assign(p, data);
         else DB.people.push({ id: uid("p_"), unitId: u.id, createdAt: Date.now(), ...data });
         save(); syncUnit(u); close(); render(); toast(p ? "Pessoa atualizada." : "Pessoa cadastrada.", "good");
@@ -161,10 +166,12 @@ function editPlace(id, aoSalvar) {
 }
 
 /* ---------- Grupos ---------- */
+const noGrupo = (p, gid) => (p.groupIds || []).includes(gid);
+const nomesGrupos = (p) => (p.groupIds || []).map((id) => byId(DB.groups, id)?.name).filter(Boolean).join(", ");
 function groupsSheet() {
   const u = S.unit, canEdit = S.isMaster && !u.shared;
   const lista = groupsOf(u.id).sort((a, b) => a.name.localeCompare(b.name, "pt"));
-  const uso = (g) => peopleOf(u.id).filter((p) => p.groupId === g.id).length;
+  const uso = (g) => peopleOf(u.id).filter((p) => noGrupo(p, g.id)).length;
   const tps = (g) => typesOf(u.id).filter((t) => t.groupId === g.id).length;
   sheet({
     title: "Grupos",
@@ -188,13 +195,13 @@ function editGroup(id) {
     foot: `${g ? `<button class="btn dang" id="del">${svg("trash", "ico s")}</button>` : ""}<button class="btn" data-close>Cancelar</button><button class="btn pri" id="ok">${g ? "Salvar" : "Criar"}</button>`,
     onMount(el, close) {
       el.querySelector("#del") && (el.querySelector("#del").onclick = async () => {
-        const np = peopleOf(u.id).filter((p) => p.groupId === g.id).length;
+        const np = peopleOf(u.id).filter((p) => noGrupo(p, g.id)).length;
         const nt = typesOf(u.id).filter((t) => t.groupId === g.id).length;
         if (!(await confirmSheet("Apagar o grupo " + g.name + "?",
-          np || nt ? `${np} ${np === 1 ? "pessoa" : "pessoas"} e ${nt} ${nt === 1 ? "tipo ficam" : "tipos ficam"} sem grupo.` : "Nada usa esse grupo.",
+          np || nt ? `${np} ${np === 1 ? "pessoa" : "pessoas"} e ${nt} ${nt === 1 ? "tipo ficam" : "tipos ficam"} sem esse grupo.` : "Nada usa esse grupo.",
           "Apagar", true))) return;
         DB.groups = DB.groups.filter((x) => x.id !== g.id);
-        DB.people.forEach((p) => { if (p.groupId === g.id) p.groupId = ""; });
+        DB.people.forEach((p) => { if (p.groupIds) p.groupIds = p.groupIds.filter((x) => x !== g.id); });
         DB.types.forEach((t) => { if (t.groupId === g.id) t.groupId = ""; });
         save(); syncUnit(u); close(); render(); toast("Grupo apagado.");
       });
@@ -376,7 +383,7 @@ function editTurno(escalaId, id) {
   /* o grupo do tipo restringe quem pode servir; quem já está no horário continua visível para poder ser removido */
   const grupo = tipo?.groupId ? byId(DB.groups, tipo.groupId) : null;
   const ppl = peopleOf(u.id)
-    .filter((p) => !grupo || p.groupId === grupo.id || d.peopleIds.includes(p.id))
+    .filter((p) => !grupo || noGrupo(p, grupo.id) || d.peopleIds.includes(p.id))
     .sort((a, b) => a.name.localeCompare(b.name, "pt"));
   const lugares = placesOf(u.id);
 
