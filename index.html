@@ -409,7 +409,7 @@ window.ESCALA_FIREBASE = window.ESCALA_FIREBASE || {
 <div id="toasts" role="status" aria-live="polite"></div>
 <script>
 /* Versão do app — atualizada automaticamente pelo hook commit-msg (não edite na mão). */
-const APP_VERSION = "1.1.0";
+const APP_VERSION = "1.1.1";
 /* ============================================================
    Escala — app de escalas para qualquer equipe
    Dados no Firestore. O aparelho guarda um cache para abrir
@@ -458,6 +458,14 @@ const dateInp = (id, v) => `<span class="datewrap"><input class="inp" id="${id}"
   if (t instanceof HTMLInputElement && t.type === "date" && t.parentElement?.classList.contains("datewrap"))
     t.parentElement.querySelector(".fmt").textContent = brDate(t.value);
 }));
+/* no computador, o calendário/relógio nativo só abre clicando no ícone pequeno;
+   aqui ele abre ao tocar em qualquer parte do campo */
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  if (t instanceof HTMLInputElement && (t.type === "date" || t.type === "time") && typeof t.showPicker === "function") {
+    try { t.showPicker(); } catch (err) { /* iframe ou navegador sem permissão: fica o comportamento nativo */ }
+  }
+});
 const relDay = (s) => (s === today() ? "hoje" : s === addDays(today(), 1) ? "amanhã" : s === addDays(today(), -1) ? "ontem" : "");
 
 /* paleta "vitral" — a cor do app vem dos tipos de escala */
@@ -2367,7 +2375,7 @@ function editTurno(escalaId, id) {
   const ultimo = anteriores[anteriores.length - 1];
   const d = {
     id: t?.id || null,
-    date: t?.date || (ultimo ? addDays(ultimo.date, 7) : (esc.from && esc.from > today() ? esc.from : today())),
+    date: t?.date || (esc.from && esc.from > today() ? esc.from : today()),
     start: t?.start || ultimo?.start || "19:00",
     end: t?.end || ultimo?.end || hhmm(mins(ultimo?.start || "19:00") + (tipo?.dur || 120)),
     placeId: t?.placeId || ultimo?.placeId || tipo?.placeId || "",

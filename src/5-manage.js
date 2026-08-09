@@ -373,7 +373,7 @@ function editTurno(escalaId, id) {
   const ultimo = anteriores[anteriores.length - 1];
   const d = {
     id: t?.id || null,
-    date: t?.date || (ultimo ? addDays(ultimo.date, 7) : (esc.from && esc.from > today() ? esc.from : today())),
+    date: t?.date || (esc.from && esc.from > today() ? esc.from : today()),
     start: t?.start || ultimo?.start || "19:00",
     end: t?.end || ultimo?.end || hhmm(mins(ultimo?.start || "19:00") + (tipo?.dur || 120)),
     placeId: t?.placeId || ultimo?.placeId || tipo?.placeId || "",

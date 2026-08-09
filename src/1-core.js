@@ -46,6 +46,14 @@ const dateInp = (id, v) => `<span class="datewrap"><input class="inp" id="${id}"
   if (t instanceof HTMLInputElement && t.type === "date" && t.parentElement?.classList.contains("datewrap"))
     t.parentElement.querySelector(".fmt").textContent = brDate(t.value);
 }));
+/* no computador, o calendário/relógio nativo só abre clicando no ícone pequeno;
+   aqui ele abre ao tocar em qualquer parte do campo */
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  if (t instanceof HTMLInputElement && (t.type === "date" || t.type === "time") && typeof t.showPicker === "function") {
+    try { t.showPicker(); } catch (err) { /* iframe ou navegador sem permissão: fica o comportamento nativo */ }
+  }
+});
 const relDay = (s) => (s === today() ? "hoje" : s === addDays(today(), 1) ? "amanhã" : s === addDays(today(), -1) ? "ontem" : "");
 
 /* paleta "vitral" — a cor do app vem dos tipos de escala */
