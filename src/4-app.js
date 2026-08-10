@@ -296,9 +296,11 @@ function dayRail(list) {
     ${showNow ? `<div class="now" style="top:${y(nowM)}px"></div>` : ""}
     ${placed.map(({ t, s, en, ci, n }) => {
       const e = escalaDe(t);
+      const tipo = e ? byId(DB.types, e.typeId) : null;
+      const grupo = tipo?.groupId ? byId(DB.groups, tipo.groupId) : null;
       const ppl = (t.peopleIds || []).map((p) => byId(DB.people, p)?.name.split(" ")[0]).filter(Boolean);
       return `<button class="pane" data-tu="${t.id}" style="--c:${h(corDe(t))};top:${y(s)}px;height:${Math.max(38, (en - s) * PX - 4)}px;left:calc(52px + (100% - 60px) * ${(ci / n).toFixed(4)});width:calc((100% - 60px) / ${n} - 6px)">
-        <b>${h(e?.name || "Horário")}</b><small class="tnum">${h(t.start)}–${h(t.end)}${ppl.length ? " · " + h(ppl.join(", ")) : ""}</small></button>`;
+        <b>${h(e?.name || "Horário")}${grupo ? ` (${h(grupo.name)})` : ""}</b><small class="tnum">${h(t.start)}–${h(t.end)}${ppl.length ? " · " + h(ppl.join(", ")) : ""}</small></button>`;
     }).join("")}
   </div>`;
 }

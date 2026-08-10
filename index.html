@@ -409,7 +409,7 @@ window.ESCALA_FIREBASE = window.ESCALA_FIREBASE || {
 <div id="toasts" role="status" aria-live="polite"></div>
 <script>
 /* Versão do app — atualizada automaticamente pelo hook commit-msg (não edite na mão). */
-const APP_VERSION = "1.2.0";
+const APP_VERSION = "1.3.0";
 /* ============================================================
    Escala — app de escalas para qualquer equipe
    Dados no Firestore. O aparelho guarda um cache para abrir
@@ -1962,9 +1962,11 @@ function dayRail(list) {
     ${showNow ? `<div class="now" style="top:${y(nowM)}px"></div>` : ""}
     ${placed.map(({ t, s, en, ci, n }) => {
       const e = escalaDe(t);
+      const tipo = e ? byId(DB.types, e.typeId) : null;
+      const grupo = tipo?.groupId ? byId(DB.groups, tipo.groupId) : null;
       const ppl = (t.peopleIds || []).map((p) => byId(DB.people, p)?.name.split(" ")[0]).filter(Boolean);
       return `<button class="pane" data-tu="${t.id}" style="--c:${h(corDe(t))};top:${y(s)}px;height:${Math.max(38, (en - s) * PX - 4)}px;left:calc(52px + (100% - 60px) * ${(ci / n).toFixed(4)});width:calc((100% - 60px) / ${n} - 6px)">
-        <b>${h(e?.name || "Horário")}</b><small class="tnum">${h(t.start)}–${h(t.end)}${ppl.length ? " · " + h(ppl.join(", ")) : ""}</small></button>`;
+        <b>${h(e?.name || "Horário")}${grupo ? ` (${h(grupo.name)})` : ""}</b><small class="tnum">${h(t.start)}–${h(t.end)}${ppl.length ? " · " + h(ppl.join(", ")) : ""}</small></button>`;
     }).join("")}
   </div>`;
 }
