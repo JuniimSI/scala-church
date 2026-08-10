@@ -362,7 +362,7 @@ function editEscala(id) {
 }
 
 /* ---------- Horário (turno dentro de uma escala) ---------- */
-function editTurno(escalaId, id) {
+function editTurno(escalaId, id, preset) {
   const u = S.unit;
   if (!S.isMaster || u.shared) return toast("Só o organizador edita horários.", "bad");
   const esc = byId(DB.escalas, escalaId);
@@ -373,9 +373,9 @@ function editTurno(escalaId, id) {
   const ultimo = anteriores[anteriores.length - 1];
   const d = {
     id: t?.id || null,
-    date: t?.date || (esc.from && esc.from > today() ? esc.from : today()),
-    start: t?.start || ultimo?.start || "19:00",
-    end: t?.end || ultimo?.end || hhmm(mins(ultimo?.start || "19:00") + (tipo?.dur || 120)),
+    date: t?.date || preset?.date || (esc.from && esc.from > today() ? esc.from : today()),
+    start: t?.start || preset?.start || ultimo?.start || "19:00",
+    end: t?.end || (preset?.start ? hhmm(mins(preset.start) + (tipo?.dur || 120)) : ultimo?.end || hhmm(mins(ultimo?.start || "19:00") + (tipo?.dur || 120))),
     placeId: t?.placeId || ultimo?.placeId || tipo?.placeId || "",
     peopleIds: [...(t?.peopleIds || [])],
     notes: t?.notes || "", status: t?.status || "confirmed",
@@ -480,6 +480,32 @@ function editTurno(escalaId, id) {
         else toast(t ? "Horário salvo." : escritos.length > 1 ? `${escritos.length} horários adicionados.` : "Horário adicionado.", "good");
       };
       refresh();
+    },
+  });
+}
+
+/* ---------- Novo horário a partir do calendário ---------- */
+function novoTurnoNoDia(date, start) {
+  const u = S.unit;
+  if (!S.isMaster || u.shared) return toast("Só o organizador edita horários.", "bad");
+  const todas = escalasOf(u.id);
+  if (!todas.length) { toast("Crie uma escala primeiro.", "bad"); return editEscala(null); }
+  const preset = { date, start };
+  if (todas.length === 1) return editTurno(todas[0].id, null, preset);
+  const cobre = (e) => (!e.from || e.from <= date) && (!e.to || e.to >= date);
+  const ord = [...todas].sort((a, b) => cobre(b) - cobre(a) || (b.from || "").localeCompare(a.from || ""));
+  sheet({
+    title: "Horário em " + fmtDay(date),
+    body: `<p style="color:var(--ink-2);margin:0 0 14px;line-height:1.55">Escolha em qual escala este horário entra.${start ? ` Ele começa às <b class="tnum">${h(start)}</b> — dá para ajustar depois.` : ""}</p>
+      <div class="list">${ord.map((e) => {
+        const tp = byId(DB.types, e.typeId);
+        return `<button class="li" data-es="${e.id}">
+          <span class="av" style="background:${h(tp?.color || "var(--brand)")}">${typeGlyph(tp, 18)}</span>
+          <span class="t"><b>${h(e.name)}</b><small>${h(periodoTexto(e))}${cobre(e) ? "" : " · fora do período"}</small></span>
+          ${svg("right", "ico s")}</button>`;
+      }).join("")}</div>`,
+    onMount(el, close) {
+      el.querySelectorAll("[data-es]").forEach((b) => b.onclick = () => { close(); editTurno(b.dataset.es, null, preset); });
     },
   });
 }

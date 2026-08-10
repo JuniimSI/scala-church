@@ -243,6 +243,7 @@ function pageCalendar(u) {
       <span class="tnum">${d.getDate()}</span><span class="dots">${dots.map((c) => `<i style="--c:${h(c)}"></i>`).join("")}</span></button>`);
   }
   const dia = applyFilter(ts.filter((t) => t.date === UI.day)).sort((a, b) => mins(a.start) - mins(b.start));
+  const canEdit = S.isMaster && !u.shared;
   return `<div class="pagehead"><div><h2>Calendário</h2><div class="sub">Escolha um dia para ver a trilha de horários</div></div></div>
   <div class="calwrap"><div class="cal">
     <div class="calhead">
@@ -257,6 +258,8 @@ function pageCalendar(u) {
   <div class="pagehead" style="margin-top:0"><div><h2 style="font-size:22px">${h(fmtDay(UI.day))}</h2>
     <div class="sub">${dia.length ? dia.length + (dia.length === 1 ? " horário neste dia" : " horários neste dia") : "Dia livre"}</div></div></div>
   ${dia.length ? dayRail(dia) : `<div class="notice">${svg("info")}<span>Nenhum horário em ${h(fmtDay(UI.day))}.</span></div>`}
+  ${canEdit ? `<button class="btn pri block" id="addcal" style="margin-top:12px">${svg("plus")} Novo horário neste dia</button>
+    ${dia.length ? `<div class="hint" style="margin-top:6px;text-align:center">Ou toque num espaço vazio da trilha para escolher a hora.</div>` : ""}` : ""}
   </div></div>`;
 }
 function dayRail(list) {
@@ -288,7 +291,7 @@ function dayRail(list) {
   for (let m = Math.ceil(lo / 60) * 60; m <= hi; m += 60) hours.push(m);
   const now = new Date(); const nowM = now.getHours() * 60 + now.getMinutes();
   const showNow = UI.day === today() && nowM > lo && nowM < hi;
-  return `<div class="rail" style="height:${span * PX + 16}px">
+  return `<div class="rail" data-lo="${lo}" data-px="${PX}" style="height:${span * PX + 16}px">
     ${hours.map((m) => `<div class="hr" style="top:${y(m)}px"><b class="tnum">${hhmm(m)}</b></div>`).join("")}
     ${showNow ? `<div class="now" style="top:${y(nowM)}px"></div>` : ""}
     ${placed.map(({ t, s, en, ci, n }) => {
@@ -307,6 +310,13 @@ function bindCalendar() {
     render();
   });
   $$("[data-d]").forEach((b) => b.onclick = () => { UI.day = b.dataset.d; UI.month = UI.day.slice(0, 7); render(); });
+  $("#addcal") && ($("#addcal").onclick = () => novoTurnoNoDia(UI.day));
+  const rail = $(".rail");
+  if (rail && S.isMaster && !S.unit.shared) rail.addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-tu]")) return;
+    const m = clamp(Math.round((+rail.dataset.lo + (ev.clientY - rail.getBoundingClientRect().top) / +rail.dataset.px) / 30) * 30, 0, 23 * 60 + 30);
+    novoTurnoNoDia(UI.day, hhmm(m));
+  });
   bindCards();
 }
 
