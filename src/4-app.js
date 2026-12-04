@@ -112,7 +112,7 @@ function typeFilters(u) {
   const pessoas = ppl.map((p) => {
     const on = UI.filterPerson === p.id;
     return `<button class="fperson" data-fp="${p.id}" aria-pressed="${on}" title="${h(p.name)}" aria-label="${h(p.name)}"
-      style="flex:none;width:34px;height:34px;border-radius:50%;border:2px solid ${on ? "var(--ink)" : "transparent"};padding:0;display:grid;place-items:center;font-size:10px;letter-spacing:-.2px;font-weight:700;color:#fff;cursor:pointer;background:${h(p.color)};opacity:${UI.filterPerson === "all" || on ? 1 : 0.45}">${h(p.name.trim().slice(0, 3).toUpperCase())}</button>`;
+      style="flex:none;width:34px;height:34px;border-radius:50%;border:2px solid ${on ? "var(--ink)" : "transparent"};padding:0;display:grid;place-items:center;font-size:10px;letter-spacing:-.2px;font-weight:700;color:#fff;cursor:pointer;background:${h(p.color)}${p.photo ? `;background-size:cover;background-position:center;background-image:url(${h(p.photo)})` : ""};opacity:${UI.filterPerson === "all" || on ? 1 : 0.45}">${p.photo ? "" : h(p.name.trim().slice(0, 3).toUpperCase())}</button>`;
   }).join("");
   return `<div class="scroller">${tipos}${tipos && pessoas ? `<span style="flex:none;width:1px;background:var(--line);margin:4px 3px"></span>` : ""}${pessoas}</div>`;
 }
