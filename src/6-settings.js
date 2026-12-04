@@ -23,13 +23,13 @@ function pageSettings(u) {
   <button class="btn block" id="who" style="margin-bottom:10px">${svg("users")} ${S.person ? "Trocar quem sou eu" : "Dizer quem eu sou"}</button>
 `}
 
-  <div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Cadastros</div>
+  ${S.isMaster ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Cadastros</div>
   <div class="list" style="margin-bottom:18px">
     <button class="li" id="gtipos">${svg("tag")}<span class="t"><b>Tipos de escala</b><small>${typesOf(u.id).length} ${typesOf(u.id).length === 1 ? "tipo" : "tipos"} · louvor, fotografia…</small></span>${svg("right")}</button>
     <button class="li" id="glugares">${svg("pin")}<span class="t"><b>Lugares</b><small>${placesOf(u.id).length} ${placesOf(u.id).length === 1 ? "lugar" : "lugares"} · onde as escalas acontecem</small></span>${svg("right")}</button>
     <button class="li" id="ggrupos">${svg("users")}<span class="t"><b>Grupos</b><small>${groupsOf(u.id).length} ${groupsOf(u.id).length === 1 ? "grupo" : "grupos"} · FJU, suporte, EVG…</small></span>${svg("right")}</button>
     <button class="li" id="gpessoas">${svg("people")}<span class="t"><b>Pessoas</b><small>${peopleOf(u.id).length} cadastradas</small></span>${svg("right")}</button>
-  </div>
+  </div>` : ""}
 
   ${isM ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Unidade</div>
   <div class="list" style="margin-bottom:18px">
@@ -69,10 +69,10 @@ function pageSettings(u) {
   <div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">App e dados</div>
   <div class="list" style="margin-bottom:18px">
     <button class="li" id="install" ${matchMedia("(display-mode: standalone)").matches || EMBED ? "hidden" : ""}>${svg("install")}<span class="t"><b>Instalar no aparelho</b><small>Abre em tela cheia, funciona offline</small></span></button>
-    <button class="li" id="expall">${svg("download")}<span class="t"><b>Exportar backup</b><small>Arquivo .json com tudo</small></span></button>
-    <button class="li" id="impall">${svg("share")}<span class="t"><b>Restaurar backup</b><small>Substitui os dados deste aparelho</small></span></button>
     <button class="li" id="expics">${svg("calendar")}<span class="t"><b>Exportar para calendário</b><small>Arquivo .ics desta unidade</small></span></button>
-    <button class="li" id="prt">${svg("agenda")}<span class="t"><b>Imprimir a agenda</b><small>Versão limpa em papel ou PDF</small></span></button>
+    ${S.isMaster ? `<button class="li" id="expall">${svg("download")}<span class="t"><b>Exportar backup</b><small>Arquivo .json com tudo</small></span></button>
+    <button class="li" id="impall">${svg("share")}<span class="t"><b>Restaurar backup</b><small>Substitui os dados deste aparelho</small></span></button>
+    <button class="li" id="prt">${svg("agenda")}<span class="t"><b>Imprimir a agenda</b><small>Versão limpa em papel ou PDF</small></span></button>` : ""}
     ${isM ? `<button class="li" id="embed">${svg("copy")}<span class="t"><b>Incorporar em outro site</b><small>Código do iframe</small></span></button>` : ""}
   </div>
 
@@ -263,7 +263,7 @@ function joinEditorSheet() {
 }
 
 function embedSheet(u) {
-  const code = `<iframe src="${baseUrl() || "https://SEU-ENDERECO/"}?embed=1#/app/agenda" style="width:100%;height:760px;border:0;border-radius:20px" title="Escala de ${h(u.name)}" loading="lazy"></iframe>`;
+  const code = `<iframe src="${baseUrl() || "https://SEU-ENDERECO/"}?embed=1#/app/calendar" style="width:100%;height:760px;border:0;border-radius:20px" title="Escala de ${h(u.name)}" loading="lazy"></iframe>`;
   sheet({
     title: "Incorporar em outro site",
     body: `<p style="color:var(--ink-2);margin:0 0 14px;line-height:1.55">Hospede a pasta do app em qualquer endereço e cole este trecho na sua página. O layout se adapta à largura do quadro.</p>
@@ -364,7 +364,7 @@ async function handleJoinLink(path) {
   $("#app").innerHTML = `<div class="cover"><div class="spacer"></div><div style="text-align:center"><div class="mark" style="justify-content:center"><i>${svg("bolt", "ico s")}</i> Escala</div><p class="lead" style="margin:18px auto 0;text-align:center">Abrindo o convite…</p></div><div class="spacer"></div></div>`;
   if (c) {
     const local = unitByCode(c);
-    if (local) { S.set({ role: "viewer", unitId: local.id, personId: null }); return Router.go(peopleOf(local.id).length ? "/who" : "/app/agenda", true); }
+    if (local) { S.set({ role: "viewer", unitId: local.id, personId: null }); return Router.go(peopleOf(local.id).length ? "/who" : "/app/mine", true); }
     if (Cloud.on) {
       try {
         await Cloud.signInAnon();
@@ -376,7 +376,7 @@ async function handleJoinLink(path) {
             Cloud.watch(rec.unitId);
             S.set({ role: "viewer", unitId: rec.unitId, personId: null, cloud: true });
             await saveNow();
-            return Router.go(peopleOf(rec.unitId).length ? "/who" : "/app/agenda", true);
+            return Router.go(peopleOf(rec.unitId).length ? "/who" : "/app/mine", true);
           }
         }
         toast("Código não encontrado. Confira com quem organiza.", "bad", 5200);
@@ -440,7 +440,7 @@ async function startCloud() {
 
 /* atalho de teclado: "/" abre a busca */
 addEventListener("keydown", (e) => {
-  if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") && !sheetStack.length && S.unit) {
+  if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") && !sheetStack.length && S.unit && S.isMaster) {
     e.preventDefault(); searchSheet();
   }
 });

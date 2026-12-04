@@ -1457,14 +1457,14 @@ function bindWelcome() {
             Cloud.watch(rec.unitId);
             S.set({ role: "viewer", unitId: rec.unitId, personId: null, cloud: true });
             await saveNow();
-            return Router.go(peopleOf(rec.unitId).length ? "/who" : "/app/agenda");
+            return Router.go(peopleOf(rec.unitId).length ? "/who" : "/app/mine");
           }
         }
       }
       const u = unitByCode(raw);
       if (!u) { toast("Código não encontrado. Confira com quem organiza a escala.", "bad", 5200); code.focus(); return; }
       S.set({ role: "viewer", unitId: u.id, personId: null });
-      Router.go(peopleOf(u.id).length ? "/who" : "/app/agenda");
+      Router.go(peopleOf(u.id).length ? "/who" : "/app/mine");
     } catch (e) {
       toast(authError(e), "bad", 6000);
     } finally { btn.disabled = false; btn.innerHTML = label; }
@@ -1487,8 +1487,8 @@ function viewWho() {
   </div>`;
 }
 function bindWho() {
-  $$("[data-p]").forEach((b) => b.onclick = () => { S.set({ personId: b.dataset.p }); Router.go("/app/agenda"); });
-  $("#skip").onclick = () => { S.set({ personId: null }); Router.go("/app/agenda"); };
+  $$("[data-p]").forEach((b) => b.onclick = () => { S.set({ personId: b.dataset.p }); Router.go("/app/mine"); });
+  $("#skip").onclick = () => { S.set({ personId: null }); Router.go("/app/mine"); };
 }
 
 /* ---------- organizador ---------- */
@@ -1668,7 +1668,9 @@ function trocarSenha() {
    Casca do app + páginas de leitura
    ============================================================ */
 const TABS_MASTER = [["escalas", "Escalas", "tag"], ["agenda", "Agenda", "agenda"], ["calendar", "Calendário", "calendar"], ["people", "Pessoas", "people"], ["settings", "Ajustes", "cog"]];
-const TABS_VIEWER = [["escalas", "Escalas", "tag"], ["agenda", "Agenda", "agenda"], ["mine", "Minhas", "users"], ["settings", "Ajustes", "cog"]];
+/* convidado: só as próprias escalas, o calendário (leitura) e um Ajustes enxuto */
+const TABS_VIEWER = [["mine", "Minhas", "users"], ["calendar", "Calendário", "calendar"], ["settings", "Ajustes", "cog"]];
+const VIEWER_OK = TABS_VIEWER.map((t) => t[0]);
 let UI = { tab: "agenda", filterType: "all", day: today(), month: today().slice(0, 7), q: "", escalaId: null };
 
 function navHtml(tab) {
@@ -1679,6 +1681,7 @@ function navHtml(tab) {
 function viewApp(tab, param) {
   const u = S.unit;
   if (!u) return viewWelcome();
+  if (!S.isMaster && !VIEWER_OK.includes(tab)) tab = "mine";
   UI.tab = tab;
   const canEdit = S.isMaster && !u.shared;
   let corpo;
@@ -1692,7 +1695,7 @@ function viewApp(tab, param) {
         <span class="sig" style="background:${h(u.color)}">${h(initials(u.name))}</span>
         <b>${h(u.name)}</b>${svg("down", "ico s")}</button>
       ${canEdit ? `<button class="btn pri block" id="newtop" style="margin-bottom:10px">${svg("plus")} Nova escala</button>` : ""}
-      <button class="btn block" id="searchdesk" style="margin-bottom:14px;justify-content:flex-start">${svg("search")} Buscar<span style="flex:1"></span><kbd style="font-size:11px;color:var(--muted);font-family:inherit">/</kbd></button>
+      ${S.isMaster ? `<button class="btn block" id="searchdesk" style="margin-bottom:14px;justify-content:flex-start">${svg("search")} Buscar<span style="flex:1"></span><kbd style="font-size:11px;color:var(--muted);font-family:inherit">/</kbd></button>` : `<div style="height:6px"></div>`}
       ${navHtml(navTab)}
       <div style="flex:1"></div>
       <button class="li" id="acct" style="border:0;border-radius:var(--r2);background:var(--surface-2)">
@@ -1704,7 +1707,7 @@ function viewApp(tab, param) {
       <header class="topbar mobonly">
         <button class="unitpill" id="uswitch2"><span class="sig" style="background:${h(u.color)}">${h(initials(u.name))}</span><b>${h(u.name)}</b>${svg("down", "ico s")}</button>
         <div class="grow"></div>
-        <button class="icobtn" id="searchbtn" aria-label="Buscar">${svg("search")}</button>
+        ${S.isMaster ? `<button class="icobtn" id="searchbtn" aria-label="Buscar">${svg("search")}</button>` : ""}
         <button class="icobtn" id="acct2" aria-label="Conta">${svg("cog")}</button>
       </header>
       <main id="main">${corpo}</main>
@@ -1924,6 +1927,7 @@ function pageCalendar(u) {
   <div class="pagehead" style="margin-top:0"><div><h2 style="font-size:22px">${h(fmtDay(UI.day))}</h2>
     <div class="sub">${dia.length ? dia.length + (dia.length === 1 ? " horário neste dia" : " horários neste dia") : "Dia livre"}</div></div></div>
   ${dia.length ? dayRail(dia) : `<div class="notice">${svg("info")}<span>Nenhum horário em ${h(fmtDay(UI.day))}.</span></div>`}
+  ${!S.isMaster ? `<button class="btn block" id="icscal" style="margin-top:12px">${svg("download")} Exportar calendário (.ics)</button>` : ""}
   ${canEdit ? `<button class="btn pri block" id="addcal" style="margin-top:12px">${svg("plus")} Novo horário neste dia</button>
     ${dia.length ? `<div class="hint" style="margin-top:6px;text-align:center">Ou toque num espaço vazio da trilha para escolher a hora.</div>` : ""}` : ""}
   </div></div>`;
@@ -1979,6 +1983,7 @@ function bindCalendar() {
   });
   $$("[data-d]").forEach((b) => b.onclick = () => { UI.day = b.dataset.d; UI.month = UI.day.slice(0, 7); render(); });
   $("#addcal") && ($("#addcal").onclick = () => novoTurnoNoDia(UI.day));
+  $("#icscal") && ($("#icscal").onclick = () => download(`${S.unit.name.replace(/\W+/g, "-").toLowerCase()}.ics`, icsFor(turnosOf(S.unit.id), S.unit), "text/calendar"));
   const rail = $(".rail");
   if (rail && S.isMaster && !S.unit.shared) rail.addEventListener("click", (ev) => {
     if (ev.target.closest("[data-tu]")) return;
@@ -2548,15 +2553,16 @@ function showTurno(id) {
       ${t.notes ? `<div class="notice" style="margin-bottom:6px">${svg("info")}<span style="white-space:pre-wrap">${h(t.notes)}</span></div>` : ""}`,
     foot: canEdit
       ? `<button class="btn sm" id="ics" title="Baixar .ics">${svg("download", "ico s")}<span class="deskonly">Calendário</span></button><button class="btn sm" id="wa" title="Compartilhar">${svg("share", "ico s")}<span class="deskonly">Compartilhar</span></button><button class="btn pri" id="ed" style="flex:2">Editar</button>`
-      : `<button class="btn" id="ics">${svg("download", "ico s")} Calendário</button><button class="btn pri" id="wa">${svg("share", "ico s")} Compartilhar</button>`,
+      : S.isMaster ? `<button class="btn" id="ics">${svg("download", "ico s")} Calendário</button><button class="btn pri" id="wa">${svg("share", "ico s")} Compartilhar</button>`
+      : `<button class="btn pri block" id="ics">${svg("download", "ico s")} Adicionar ao meu calendário</button>`,
     onMount(el, close) {
       el.querySelector("#ed") && (el.querySelector("#ed").onclick = () => { close(); editTurno(t.escalaId, t.id); });
       el.querySelector("#ics").onclick = () => download((esc?.name || "horario").replace(/\W+/g, "-").toLowerCase() + ".ics", icsFor([t], u), "text/calendar");
-      el.querySelector("#wa").onclick = async () => {
+      el.querySelector("#wa") && (el.querySelector("#wa").onclick = async () => {
         const txt = `${esc?.name || "Escala"}\n${fmtDay(t.date)} · ${t.start}–${t.end}${lugar ? "\n" + lugar.name : ""}\nEquipe: ${ppl.map((p) => p.name).join(", ") || "a definir"}`;
         if (navigator.share) { try { await navigator.share({ title: esc?.name || "Escala", text: txt }); return; } catch (x) { } }
         await navigator.clipboard.writeText(txt); toast("Copiado.", "good");
-      };
+      });
     },
   });
 }
@@ -2649,13 +2655,13 @@ function pageSettings(u) {
   <button class="btn block" id="who" style="margin-bottom:10px">${svg("users")} ${S.person ? "Trocar quem sou eu" : "Dizer quem eu sou"}</button>
 `}
 
-  <div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Cadastros</div>
+  ${S.isMaster ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Cadastros</div>
   <div class="list" style="margin-bottom:18px">
     <button class="li" id="gtipos">${svg("tag")}<span class="t"><b>Tipos de escala</b><small>${typesOf(u.id).length} ${typesOf(u.id).length === 1 ? "tipo" : "tipos"} · louvor, fotografia…</small></span>${svg("right")}</button>
     <button class="li" id="glugares">${svg("pin")}<span class="t"><b>Lugares</b><small>${placesOf(u.id).length} ${placesOf(u.id).length === 1 ? "lugar" : "lugares"} · onde as escalas acontecem</small></span>${svg("right")}</button>
     <button class="li" id="ggrupos">${svg("users")}<span class="t"><b>Grupos</b><small>${groupsOf(u.id).length} ${groupsOf(u.id).length === 1 ? "grupo" : "grupos"} · FJU, suporte, EVG…</small></span>${svg("right")}</button>
     <button class="li" id="gpessoas">${svg("people")}<span class="t"><b>Pessoas</b><small>${peopleOf(u.id).length} cadastradas</small></span>${svg("right")}</button>
-  </div>
+  </div>` : ""}
 
   ${isM ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Unidade</div>
   <div class="list" style="margin-bottom:18px">
@@ -2695,10 +2701,10 @@ function pageSettings(u) {
   <div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">App e dados</div>
   <div class="list" style="margin-bottom:18px">
     <button class="li" id="install" ${matchMedia("(display-mode: standalone)").matches || EMBED ? "hidden" : ""}>${svg("install")}<span class="t"><b>Instalar no aparelho</b><small>Abre em tela cheia, funciona offline</small></span></button>
-    <button class="li" id="expall">${svg("download")}<span class="t"><b>Exportar backup</b><small>Arquivo .json com tudo</small></span></button>
-    <button class="li" id="impall">${svg("share")}<span class="t"><b>Restaurar backup</b><small>Substitui os dados deste aparelho</small></span></button>
     <button class="li" id="expics">${svg("calendar")}<span class="t"><b>Exportar para calendário</b><small>Arquivo .ics desta unidade</small></span></button>
-    <button class="li" id="prt">${svg("agenda")}<span class="t"><b>Imprimir a agenda</b><small>Versão limpa em papel ou PDF</small></span></button>
+    ${S.isMaster ? `<button class="li" id="expall">${svg("download")}<span class="t"><b>Exportar backup</b><small>Arquivo .json com tudo</small></span></button>
+    <button class="li" id="impall">${svg("share")}<span class="t"><b>Restaurar backup</b><small>Substitui os dados deste aparelho</small></span></button>
+    <button class="li" id="prt">${svg("agenda")}<span class="t"><b>Imprimir a agenda</b><small>Versão limpa em papel ou PDF</small></span></button>` : ""}
     ${isM ? `<button class="li" id="embed">${svg("copy")}<span class="t"><b>Incorporar em outro site</b><small>Código do iframe</small></span></button>` : ""}
   </div>
 
@@ -2889,7 +2895,7 @@ function joinEditorSheet() {
 }
 
 function embedSheet(u) {
-  const code = `<iframe src="${baseUrl() || "https://SEU-ENDERECO/"}?embed=1#/app/agenda" style="width:100%;height:760px;border:0;border-radius:20px" title="Escala de ${h(u.name)}" loading="lazy"></iframe>`;
+  const code = `<iframe src="${baseUrl() || "https://SEU-ENDERECO/"}?embed=1#/app/calendar" style="width:100%;height:760px;border:0;border-radius:20px" title="Escala de ${h(u.name)}" loading="lazy"></iframe>`;
   sheet({
     title: "Incorporar em outro site",
     body: `<p style="color:var(--ink-2);margin:0 0 14px;line-height:1.55">Hospede a pasta do app em qualquer endereço e cole este trecho na sua página. O layout se adapta à largura do quadro.</p>
@@ -2990,7 +2996,7 @@ async function handleJoinLink(path) {
   $("#app").innerHTML = `<div class="cover"><div class="spacer"></div><div style="text-align:center"><div class="mark" style="justify-content:center"><i>${svg("bolt", "ico s")}</i> Escala</div><p class="lead" style="margin:18px auto 0;text-align:center">Abrindo o convite…</p></div><div class="spacer"></div></div>`;
   if (c) {
     const local = unitByCode(c);
-    if (local) { S.set({ role: "viewer", unitId: local.id, personId: null }); return Router.go(peopleOf(local.id).length ? "/who" : "/app/agenda", true); }
+    if (local) { S.set({ role: "viewer", unitId: local.id, personId: null }); return Router.go(peopleOf(local.id).length ? "/who" : "/app/mine", true); }
     if (Cloud.on) {
       try {
         await Cloud.signInAnon();
@@ -3002,7 +3008,7 @@ async function handleJoinLink(path) {
             Cloud.watch(rec.unitId);
             S.set({ role: "viewer", unitId: rec.unitId, personId: null, cloud: true });
             await saveNow();
-            return Router.go(peopleOf(rec.unitId).length ? "/who" : "/app/agenda", true);
+            return Router.go(peopleOf(rec.unitId).length ? "/who" : "/app/mine", true);
           }
         }
         toast("Código não encontrado. Confira com quem organiza.", "bad", 5200);
@@ -3066,7 +3072,7 @@ async function startCloud() {
 
 /* atalho de teclado: "/" abre a busca */
 addEventListener("keydown", (e) => {
-  if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") && !sheetStack.length && S.unit) {
+  if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") && !sheetStack.length && S.unit && S.isMaster) {
     e.preventDefault(); searchSheet();
   }
 });

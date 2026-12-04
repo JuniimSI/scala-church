@@ -2,7 +2,9 @@
    Casca do app + páginas de leitura
    ============================================================ */
 const TABS_MASTER = [["escalas", "Escalas", "tag"], ["agenda", "Agenda", "agenda"], ["calendar", "Calendário", "calendar"], ["people", "Pessoas", "people"], ["settings", "Ajustes", "cog"]];
-const TABS_VIEWER = [["escalas", "Escalas", "tag"], ["agenda", "Agenda", "agenda"], ["mine", "Minhas", "users"], ["settings", "Ajustes", "cog"]];
+/* convidado: só as próprias escalas, o calendário (leitura) e um Ajustes enxuto */
+const TABS_VIEWER = [["mine", "Minhas", "users"], ["calendar", "Calendário", "calendar"], ["settings", "Ajustes", "cog"]];
+const VIEWER_OK = TABS_VIEWER.map((t) => t[0]);
 let UI = { tab: "agenda", filterType: "all", day: today(), month: today().slice(0, 7), q: "", escalaId: null };
 
 function navHtml(tab) {
@@ -13,6 +15,7 @@ function navHtml(tab) {
 function viewApp(tab, param) {
   const u = S.unit;
   if (!u) return viewWelcome();
+  if (!S.isMaster && !VIEWER_OK.includes(tab)) tab = "mine";
   UI.tab = tab;
   const canEdit = S.isMaster && !u.shared;
   let corpo;
@@ -26,7 +29,7 @@ function viewApp(tab, param) {
         <span class="sig" style="background:${h(u.color)}">${h(initials(u.name))}</span>
         <b>${h(u.name)}</b>${svg("down", "ico s")}</button>
       ${canEdit ? `<button class="btn pri block" id="newtop" style="margin-bottom:10px">${svg("plus")} Nova escala</button>` : ""}
-      <button class="btn block" id="searchdesk" style="margin-bottom:14px;justify-content:flex-start">${svg("search")} Buscar<span style="flex:1"></span><kbd style="font-size:11px;color:var(--muted);font-family:inherit">/</kbd></button>
+      ${S.isMaster ? `<button class="btn block" id="searchdesk" style="margin-bottom:14px;justify-content:flex-start">${svg("search")} Buscar<span style="flex:1"></span><kbd style="font-size:11px;color:var(--muted);font-family:inherit">/</kbd></button>` : `<div style="height:6px"></div>`}
       ${navHtml(navTab)}
       <div style="flex:1"></div>
       <button class="li" id="acct" style="border:0;border-radius:var(--r2);background:var(--surface-2)">
@@ -38,7 +41,7 @@ function viewApp(tab, param) {
       <header class="topbar mobonly">
         <button class="unitpill" id="uswitch2"><span class="sig" style="background:${h(u.color)}">${h(initials(u.name))}</span><b>${h(u.name)}</b>${svg("down", "ico s")}</button>
         <div class="grow"></div>
-        <button class="icobtn" id="searchbtn" aria-label="Buscar">${svg("search")}</button>
+        ${S.isMaster ? `<button class="icobtn" id="searchbtn" aria-label="Buscar">${svg("search")}</button>` : ""}
         <button class="icobtn" id="acct2" aria-label="Conta">${svg("cog")}</button>
       </header>
       <main id="main">${corpo}</main>
@@ -258,6 +261,7 @@ function pageCalendar(u) {
   <div class="pagehead" style="margin-top:0"><div><h2 style="font-size:22px">${h(fmtDay(UI.day))}</h2>
     <div class="sub">${dia.length ? dia.length + (dia.length === 1 ? " horário neste dia" : " horários neste dia") : "Dia livre"}</div></div></div>
   ${dia.length ? dayRail(dia) : `<div class="notice">${svg("info")}<span>Nenhum horário em ${h(fmtDay(UI.day))}.</span></div>`}
+  ${!S.isMaster ? `<button class="btn block" id="icscal" style="margin-top:12px">${svg("download")} Exportar calendário (.ics)</button>` : ""}
   ${canEdit ? `<button class="btn pri block" id="addcal" style="margin-top:12px">${svg("plus")} Novo horário neste dia</button>
     ${dia.length ? `<div class="hint" style="margin-top:6px;text-align:center">Ou toque num espaço vazio da trilha para escolher a hora.</div>` : ""}` : ""}
   </div></div>`;
@@ -313,6 +317,7 @@ function bindCalendar() {
   });
   $$("[data-d]").forEach((b) => b.onclick = () => { UI.day = b.dataset.d; UI.month = UI.day.slice(0, 7); render(); });
   $("#addcal") && ($("#addcal").onclick = () => novoTurnoNoDia(UI.day));
+  $("#icscal") && ($("#icscal").onclick = () => download(`${S.unit.name.replace(/\W+/g, "-").toLowerCase()}.ics`, icsFor(turnosOf(S.unit.id), S.unit), "text/calendar"));
   const rail = $(".rail");
   if (rail && S.isMaster && !S.unit.shared) rail.addEventListener("click", (ev) => {
     if (ev.target.closest("[data-tu]")) return;

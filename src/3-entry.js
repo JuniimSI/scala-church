@@ -79,14 +79,14 @@ function bindWelcome() {
             Cloud.watch(rec.unitId);
             S.set({ role: "viewer", unitId: rec.unitId, personId: null, cloud: true });
             await saveNow();
-            return Router.go(peopleOf(rec.unitId).length ? "/who" : "/app/agenda");
+            return Router.go(peopleOf(rec.unitId).length ? "/who" : "/app/mine");
           }
         }
       }
       const u = unitByCode(raw);
       if (!u) { toast("Código não encontrado. Confira com quem organiza a escala.", "bad", 5200); code.focus(); return; }
       S.set({ role: "viewer", unitId: u.id, personId: null });
-      Router.go(peopleOf(u.id).length ? "/who" : "/app/agenda");
+      Router.go(peopleOf(u.id).length ? "/who" : "/app/mine");
     } catch (e) {
       toast(authError(e), "bad", 6000);
     } finally { btn.disabled = false; btn.innerHTML = label; }
@@ -109,8 +109,8 @@ function viewWho() {
   </div>`;
 }
 function bindWho() {
-  $$("[data-p]").forEach((b) => b.onclick = () => { S.set({ personId: b.dataset.p }); Router.go("/app/agenda"); });
-  $("#skip").onclick = () => { S.set({ personId: null }); Router.go("/app/agenda"); };
+  $$("[data-p]").forEach((b) => b.onclick = () => { S.set({ personId: b.dataset.p }); Router.go("/app/mine"); });
+  $("#skip").onclick = () => { S.set({ personId: null }); Router.go("/app/mine"); };
 }
 
 /* ---------- organizador ---------- */

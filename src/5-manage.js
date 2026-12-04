@@ -534,15 +534,16 @@ function showTurno(id) {
       ${t.notes ? `<div class="notice" style="margin-bottom:6px">${svg("info")}<span style="white-space:pre-wrap">${h(t.notes)}</span></div>` : ""}`,
     foot: canEdit
       ? `<button class="btn sm" id="ics" title="Baixar .ics">${svg("download", "ico s")}<span class="deskonly">Calendário</span></button><button class="btn sm" id="wa" title="Compartilhar">${svg("share", "ico s")}<span class="deskonly">Compartilhar</span></button><button class="btn pri" id="ed" style="flex:2">Editar</button>`
-      : `<button class="btn" id="ics">${svg("download", "ico s")} Calendário</button><button class="btn pri" id="wa">${svg("share", "ico s")} Compartilhar</button>`,
+      : S.isMaster ? `<button class="btn" id="ics">${svg("download", "ico s")} Calendário</button><button class="btn pri" id="wa">${svg("share", "ico s")} Compartilhar</button>`
+      : `<button class="btn pri block" id="ics">${svg("download", "ico s")} Adicionar ao meu calendário</button>`,
     onMount(el, close) {
       el.querySelector("#ed") && (el.querySelector("#ed").onclick = () => { close(); editTurno(t.escalaId, t.id); });
       el.querySelector("#ics").onclick = () => download((esc?.name || "horario").replace(/\W+/g, "-").toLowerCase() + ".ics", icsFor([t], u), "text/calendar");
-      el.querySelector("#wa").onclick = async () => {
+      el.querySelector("#wa") && (el.querySelector("#wa").onclick = async () => {
         const txt = `${esc?.name || "Escala"}\n${fmtDay(t.date)} · ${t.start}–${t.end}${lugar ? "\n" + lugar.name : ""}\nEquipe: ${ppl.map((p) => p.name).join(", ") || "a definir"}`;
         if (navigator.share) { try { await navigator.share({ title: esc?.name || "Escala", text: txt }); return; } catch (x) { } }
         await navigator.clipboard.writeText(txt); toast("Copiado.", "good");
-      };
+      });
     },
   });
 }
