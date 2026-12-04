@@ -488,8 +488,11 @@ function editTurno(escalaId, id, preset) {
 function novoTurnoNoDia(date, start) {
   const u = S.unit;
   if (!S.isMaster || u.shared) return toast("Só o organizador edita horários.", "bad");
-  const todas = escalasOf(u.id);
-  if (!todas.length) { toast("Crie uma escala primeiro.", "bad"); return editEscala(null); }
+  const todas = escalasOf(u.id).filter((e) => !(e.to && e.to < today()));
+  if (!todas.length) {
+    if (escalasOf(u.id).length) return toast("Todas as escalas já terminaram. Crie uma nova escala.", "bad", 5000);
+    toast("Crie uma escala primeiro.", "bad"); return editEscala(null);
+  }
   const preset = { date, start };
   if (todas.length === 1) return editTurno(todas[0].id, null, preset);
   const cobre = (e) => (!e.from || e.from <= date) && (!e.to || e.to >= date);

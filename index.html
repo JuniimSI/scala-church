@@ -1671,7 +1671,7 @@ const TABS_MASTER = [["escalas", "Escalas", "tag"], ["agenda", "Agenda", "agenda
 /* convidado: só as próprias escalas, o calendário (leitura) e um Ajustes enxuto */
 const TABS_VIEWER = [["mine", "Minhas", "users"], ["calendar", "Calendário", "calendar"], ["settings", "Ajustes", "cog"]];
 const VIEWER_OK = TABS_VIEWER.map((t) => t[0]);
-let UI = { tab: "agenda", filterType: "all", day: today(), month: today().slice(0, 7), q: "", escalaId: null };
+let UI = { tab: "agenda", filterType: "all", filterPerson: "all", day: today(), month: today().slice(0, 7), q: "", escalaId: null };
 
 function navHtml(tab) {
   const tabs = S.isMaster ? TABS_MASTER : TABS_VIEWER;
@@ -1769,16 +1769,26 @@ function dayHead(d) {
     <span class="dtxt">${WD3[dt.getDay()]} · ${MO[dt.getMonth()].slice(0, 3)}${rel ? " · " + rel : ""}</span></div>`;
 }
 function typeFilters(u) {
-  const ts = typesOf(u.id);
-  if (ts.length < 2) return "";
-  return `<div class="scroller">
+  const ts = typesOf(u.id), ppl = peopleOf(u.id);
+  if (UI.filterType !== "all" && !byId(DB.types, UI.filterType)) UI.filterType = "all";
+  if (UI.filterPerson !== "all" && !byId(DB.people, UI.filterPerson)) UI.filterPerson = "all";
+  return `${ts.length < 2 ? "" : `<div class="scroller">
     <button class="filt" data-ft="all" aria-pressed="${UI.filterType === "all"}">Tudo</button>
     ${ts.map((t) => `<button class="filt" data-ft="${t.id}" aria-pressed="${UI.filterType === t.id}" style="${UI.filterType === t.id ? `background:${h(t.color)};border-color:transparent;color:#fff` : ""}">${h(t.name)}</button>`).join("")}
-  </div>`;
+  </div>`}
+  ${ppl.length ? `<select class="inp" id="fp" aria-label="Filtrar por pessoa" style="margin:0 0 12px;max-width:320px">
+    <option value="all">Todas as pessoas</option>
+    ${ppl.map((p) => `<option value="${p.id}" ${UI.filterPerson === p.id ? "selected" : ""}>${h(p.name)}</option>`).join("")}
+  </select>` : ""}`;
+}
+function bindFilters() {
+  $$("[data-ft]").forEach((b) => b.onclick = () => { UI.filterType = b.dataset.ft; render(); });
+  $("#fp") && ($("#fp").onchange = (e) => { UI.filterPerson = e.target.value; render(); });
 }
 function applyFilter(list) {
   let l = list;
   if (UI.filterType !== "all") l = l.filter((t) => escalaDe(t)?.typeId === UI.filterType);
+  if (UI.filterPerson !== "all") l = l.filter((t) => (t.peopleIds || []).includes(UI.filterPerson));
   if (UI.q) {
     const q = UI.q.toLowerCase();
     l = l.filter((t) => ((escalaDe(t)?.name || "") + " " + nomeLugar(t) + " " + (t.peopleIds || []).map((p) => byId(DB.people, p)?.name).join(" ")).toLowerCase().includes(q));
@@ -1892,7 +1902,7 @@ function pageAgenda(u) {
 }
 function bindAgenda() {
   bindCards();
-  $$("[data-ft]").forEach((b) => b.onclick = () => { UI.filterType = b.dataset.ft; render(); });
+  bindFilters();
   $("#exp") && ($("#exp").onclick = () => exportSheet());
   $("#emptyact") && ($("#emptyact").onclick = () => editEscala(null));
 }
@@ -1906,7 +1916,7 @@ function pageCalendar(u) {
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
     const s = ymd(d), out = d.getMonth() !== M - 1;
-    const dd = ts.filter((t) => t.date === s);
+    const dd = applyFilter(ts.filter((t) => t.date === s));
     const dots = [...new Set(dd.map((t) => corDe(t)))].slice(0, 3);
     cells.push(`<button class="day ${out ? "out" : ""} ${s === today() ? "today" : ""} ${s === UI.day ? "sel" : ""}" data-d="${s}">
       <span class="tnum">${d.getDate()}</span><span class="dots">${dots.map((c) => `<i style="--c:${h(c)}"></i>`).join("")}</span></button>`);
@@ -1914,6 +1924,7 @@ function pageCalendar(u) {
   const dia = applyFilter(ts.filter((t) => t.date === UI.day)).sort((a, b) => mins(a.start) - mins(b.start));
   const canEdit = S.isMaster && !u.shared;
   return `<div class="pagehead"><div><h2>Calendário</h2><div class="sub">Escolha um dia para ver a trilha de horários</div></div></div>
+  ${typeFilters(u)}
   <div class="calwrap"><div class="cal">
     <div class="calhead">
       <button class="icobtn" data-mv="-1" aria-label="Mês anterior">${svg("left")}</button>
@@ -1975,6 +1986,7 @@ function dayRail(list) {
   </div>`;
 }
 function bindCalendar() {
+  bindFilters();
   $$("[data-mv]").forEach((b) => b.onclick = () => {
     const n = +b.dataset.mv;
     UI.month = n === 0 ? today().slice(0, 7) : addMonths(UI.month + "-01", n).slice(0, 7);
@@ -2507,8 +2519,11 @@ function editTurno(escalaId, id, preset) {
 function novoTurnoNoDia(date, start) {
   const u = S.unit;
   if (!S.isMaster || u.shared) return toast("Só o organizador edita horários.", "bad");
-  const todas = escalasOf(u.id);
-  if (!todas.length) { toast("Crie uma escala primeiro.", "bad"); return editEscala(null); }
+  const todas = escalasOf(u.id).filter((e) => !(e.to && e.to < today()));
+  if (!todas.length) {
+    if (escalasOf(u.id).length) return toast("Todas as escalas já terminaram. Crie uma nova escala.", "bad", 5000);
+    toast("Crie uma escala primeiro.", "bad"); return editEscala(null);
+  }
   const preset = { date, start };
   if (todas.length === 1) return editTurno(todas[0].id, null, preset);
   const cobre = (e) => (!e.from || e.from <= date) && (!e.to || e.to >= date);
