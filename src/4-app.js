@@ -106,18 +106,19 @@ function typeFilters(u) {
   const ts = typesOf(u.id), ppl = peopleOf(u.id);
   if (UI.filterType !== "all" && !byId(DB.types, UI.filterType)) UI.filterType = "all";
   if (UI.filterPerson !== "all" && !byId(DB.people, UI.filterPerson)) UI.filterPerson = "all";
-  return `${ts.length < 2 ? "" : `<div class="scroller">
-    <button class="filt" data-ft="all" aria-pressed="${UI.filterType === "all"}">Tudo</button>
-    ${ts.map((t) => `<button class="filt" data-ft="${t.id}" aria-pressed="${UI.filterType === t.id}" style="${UI.filterType === t.id ? `background:${h(t.color)};border-color:transparent;color:#fff` : ""}">${h(t.name)}</button>`).join("")}
-  </div>`}
-  ${ppl.length ? `<select class="inp" id="fp" aria-label="Filtrar por pessoa" style="margin:0 0 12px;max-width:320px">
-    <option value="all">Todas as pessoas</option>
-    ${ppl.map((p) => `<option value="${p.id}" ${UI.filterPerson === p.id ? "selected" : ""}>${h(p.name)}</option>`).join("")}
-  </select>` : ""}`;
+  if (ts.length < 2 && !ppl.length) return "";
+  const tipos = ts.length < 2 ? "" : `<button class="filt" data-ft="all" aria-pressed="${UI.filterType === "all"}">Tudo</button>
+    ${ts.map((t) => `<button class="filt" data-ft="${t.id}" aria-pressed="${UI.filterType === t.id}" style="${UI.filterType === t.id ? `background:${h(t.color)};border-color:transparent;color:#fff` : ""}">${h(t.name)}</button>`).join("")}`;
+  const pessoas = ppl.map((p) => {
+    const on = UI.filterPerson === p.id;
+    return `<button class="fperson" data-fp="${p.id}" aria-pressed="${on}" title="${h(p.name)}" aria-label="${h(p.name)}"
+      style="flex:none;width:34px;height:34px;border-radius:50%;border:2px solid ${on ? "var(--ink)" : "transparent"};padding:0;display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff;cursor:pointer;background:${h(p.color)}${p.photo ? `;background-size:cover;background-image:url(${h(p.photo)})` : ""};opacity:${UI.filterPerson === "all" || on ? 1 : 0.45}">${p.photo ? "" : h(initials(p.name))}</button>`;
+  }).join("");
+  return `<div class="scroller">${tipos}${tipos && pessoas ? `<span style="flex:none;width:1px;background:var(--line);margin:4px 3px"></span>` : ""}${pessoas}</div>`;
 }
 function bindFilters() {
   $$("[data-ft]").forEach((b) => b.onclick = () => { UI.filterType = b.dataset.ft; render(); });
-  $("#fp") && ($("#fp").onchange = (e) => { UI.filterPerson = e.target.value; render(); });
+  $$("[data-fp]").forEach((b) => b.onclick = () => { UI.filterPerson = UI.filterPerson === b.dataset.fp ? "all" : b.dataset.fp; render(); });
 }
 function applyFilter(list) {
   let l = list;
