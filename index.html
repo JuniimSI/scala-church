@@ -135,7 +135,7 @@ select.inp{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns
   background:var(--surface);border:1px solid var(--line);box-shadow:var(--sh1);max-width:60vw;transition:transform .12s}
 .unitpill:active{transform:scale(.97)}
 .unitpill b{font-family:var(--ff-d);font-weight:600;font-size:14.5px;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.unitpill .sig{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;flex:none;font-family:var(--ff-d)}
+.unitpill .sig{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:9px;font-weight:700;color:#fff;flex:none;font-family:var(--ff-d)}
 .grow{flex:1}
 main{flex:1;width:100%;max-width:1140px;margin:0 auto;padding:6px 16px calc(var(--nav-h) + 30px + var(--safe-b));min-width:0}
 .pagehead{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:12px 2px 16px}
@@ -208,7 +208,7 @@ html[data-theme="dark"] .chip{background:color-mix(in srgb,var(--c,var(--brand))
 .meta{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;min-width:0}
 .meta span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .faces{display:flex;align-items:center;margin-top:9px}
-.face{width:27px;height:27px;border-radius:var(--r5);display:grid;place-items:center;font-size:11px;font-weight:700;
+.face{width:27px;height:27px;border-radius:var(--r5);display:grid;place-items:center;font-size:9px;font-weight:700;
   color:#fff;border:2px solid var(--surface);margin-right:-7px;font-family:var(--ff-d);flex:none}
 .face.more{background:var(--surface-3);color:var(--ink-2)}
 
@@ -471,7 +471,7 @@ const relDay = (s) => (s === today() ? "hoje" : s === addDays(today(), 1) ? "ama
 /* paleta "vitral" — a cor do app vem dos tipos de escala */
 const GLASS = ["#2F5DE0", "#12876B", "#C68A00", "#C63A57", "#6B4FD8", "#0E8A9B", "#B4603A", "#3B4A9E", "#8A2E6B", "#4E7A16"];
 const colorFor = (str) => { let n = 0; for (const c of String(str)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return GLASS[n % GLASS.length]; };
-const initials = (name) => String(name || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+const initials = (name) => String(name || "?").trim().slice(0, 3).toUpperCase();
 
 /* ícones (traço 1.7, 24px) */
 const ICONS = {
@@ -1778,7 +1778,7 @@ function typeFilters(u) {
   const pessoas = ppl.map((p) => {
     const on = UI.filterPerson === p.id;
     return `<button class="fperson" data-fp="${p.id}" aria-pressed="${on}" title="${h(p.name)}" aria-label="${h(p.name)}"
-      style="flex:none;width:34px;height:34px;border-radius:50%;border:2px solid ${on ? "var(--ink)" : "transparent"};padding:0;display:grid;place-items:center;font-size:10px;letter-spacing:-.2px;font-weight:700;color:#fff;cursor:pointer;background:${h(p.color)}${p.photo ? `;background-size:cover;background-position:center;background-image:url(${h(p.photo)})` : ""};opacity:${UI.filterPerson === "all" || on ? 1 : 0.45}">${p.photo ? "" : h(p.name.trim().slice(0, 3).toUpperCase())}</button>`;
+      style="flex:none;width:34px;height:34px;border-radius:50%;border:2px solid ${on ? "var(--ink)" : "transparent"};padding:0;display:grid;place-items:center;font-size:10px;letter-spacing:-.2px;font-weight:700;color:#fff;cursor:pointer;background:${h(p.color)}${p.photo ? `;background-size:cover;background-position:center;background-image:url(${h(p.photo)})` : ""};opacity:${UI.filterPerson === "all" || on ? 1 : 0.45}">${p.photo ? "" : h(initials(p.name))}</button>`;
   }).join("");
   return `<div class="scroller">${tipos}${tipos && pessoas ? `<span style="flex:none;width:1px;background:var(--line);margin:4px 3px"></span>` : ""}${pessoas}</div>`;
 }

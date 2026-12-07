@@ -59,7 +59,7 @@ const relDay = (s) => (s === today() ? "hoje" : s === addDays(today(), 1) ? "ama
 /* paleta "vitral" — a cor do app vem dos tipos de escala */
 const GLASS = ["#2F5DE0", "#12876B", "#C68A00", "#C63A57", "#6B4FD8", "#0E8A9B", "#B4603A", "#3B4A9E", "#8A2E6B", "#4E7A16"];
 const colorFor = (str) => { let n = 0; for (const c of String(str)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return GLASS[n % GLASS.length]; };
-const initials = (name) => String(name || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+const initials = (name) => String(name || "?").trim().slice(0, 3).toUpperCase();
 
 /* ícones (traço 1.7, 24px) */
 const ICONS = {
