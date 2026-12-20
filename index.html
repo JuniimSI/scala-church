@@ -161,10 +161,10 @@ main{flex:1;width:100%;max-width:1140px;margin:0 auto;padding:6px 16px calc(var(
 @media (min-width:900px){
   .shell{flex-direction:row}
   .side{width:262px;flex:none;position:sticky;top:0;height:100dvh;padding:22px 14px;display:flex;flex-direction:column;
-    gap:6px;border-right:1px solid var(--line);background:var(--surface)}
+    gap:6px;border-right:1px solid var(--line);background:var(--surface);overflow-y:auto}
   .side .mark{padding:0 8px 18px}
-  .side .nav{position:static;height:auto;flex-direction:column;background:none;backdrop-filter:none;border:0;padding:0;gap:4px}
-  .side .nav a{flex-direction:row;justify-content:flex-start;gap:12px;height:52px;padding:0 14px;border-radius:var(--r2);font-size:15px;font-weight:500}
+  .side .nav{position:static;height:auto;flex-direction:column;background:none;backdrop-filter:none;border:0;padding:0;gap:6px}
+  .side .nav a{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;height:48px;padding:0 14px;border-radius:var(--r2);font-size:15px;font-weight:500}
   .side .nav a[aria-current="page"]{background:var(--brand-soft);color:var(--brand)}
   .side .nav a[aria-current="page"]::before{display:none}
   .side .nav a .ico{width:20px;height:20px}
@@ -412,7 +412,7 @@ window.ESCALA_FIREBASE = window.ESCALA_FIREBASE || {
 <div id="toasts" role="status" aria-live="polite"></div>
 <script>
 /* Versão do app — atualizada automaticamente pelo hook commit-msg (não edite na mão). */
-const APP_VERSION = "1.4.0";
+const APP_VERSION = "1.4.1";
 /* ============================================================
    Escala — app de escalas para qualquer equipe
    Dados no Firestore. O aparelho guarda um cache para abrir
