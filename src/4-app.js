@@ -282,15 +282,21 @@ function dayRail(list) {
   const lo = Math.max(0, Math.min(...list.map((t) => mins(t.start))) - 60);
   const hi = Math.min(24 * 60, Math.max(...list.map((t) => mins(t.end))) + 60);
   const span = Math.max(120, hi - lo);
-  const PX = clamp(520 / span, 0.55, 1.4);
+  const pplOf = (t) => (t.peopleIds || []).map((p) => byId(DB.people, p)).filter(Boolean);
+  /* com gente escalada o painel precisa de espaço para título, horário e as bolinhas */
+  const minH = (t) => (pplOf(t).length ? 74 : 38);
+  const need = Math.max(0, ...list.filter((t) => pplOf(t).length).map((t) => (minH(t) + 4) / Math.max(1, mins(t.end) - mins(t.start))));
+  const PX = clamp(Math.max(520 / span, Math.min(need, 1.3)), 0.55, 1.4);
   const y = (m) => (m - lo) * PX;
   const sorted = [...list].sort((a, b) => mins(a.start) - mins(b.start));
   const clusters = []; let cur = null;
   for (const t of sorted) {
     const s = mins(t.start), en = mins(t.end);
-    if (!cur || s >= cur.end) { cur = { items: [], end: en }; clusters.push(cur); }
-    cur.end = Math.max(cur.end, en);
-    cur.items.push({ t, s, en });
+    const hgt = Math.max(minH(t), (en - s) * PX - 4);
+    const ve = Math.max(en, s + (hgt + 4) / PX); // fim visual: painel curto não pode cobrir o seguinte
+    if (!cur || s >= cur.end) { cur = { items: [], end: ve }; clusters.push(cur); }
+    cur.end = Math.max(cur.end, ve);
+    cur.items.push({ t, s, en, ve, hgt });
   }
   const placed = [];
   for (const cl of clusters) {
@@ -298,7 +304,7 @@ function dayRail(list) {
     for (const it of cl.items) {
       let ci = cols.findIndex((c) => c <= it.s);
       if (ci === -1) { ci = cols.length; cols.push(0); }
-      cols[ci] = it.en; it.ci = ci;
+      cols[ci] = it.ve; it.ci = ci;
     }
     const n = Math.max(1, cols.length);
     for (const it of cl.items) placed.push({ ...it, n });
@@ -307,16 +313,21 @@ function dayRail(list) {
   for (let m = Math.ceil(lo / 60) * 60; m <= hi; m += 60) hours.push(m);
   const now = new Date(); const nowM = now.getHours() * 60 + now.getMinutes();
   const showNow = UI.day === today() && nowM > lo && nowM < hi;
-  return `<div class="rail" data-lo="${lo}" data-px="${PX}" style="height:${span * PX + 16}px">
+  const railH = Math.max(span * PX + 16, ...placed.map((p) => y(p.s) + p.hgt + 8));
+  return `<div class="rail" data-lo="${lo}" data-px="${PX}" style="height:${railH}px">
     ${hours.map((m) => `<div class="hr" style="top:${y(m)}px"><b class="tnum">${hhmm(m)}</b></div>`).join("")}
     ${showNow ? `<div class="now" style="top:${y(nowM)}px"></div>` : ""}
-    ${placed.map(({ t, s, en, ci, n }) => {
+    ${placed.map(({ t, s, hgt, ci, n }) => {
       const e = escalaDe(t);
       const tipo = e ? byId(DB.types, e.typeId) : null;
       const grupo = tipo?.groupId ? byId(DB.groups, tipo.groupId) : null;
-      const ppl = (t.peopleIds || []).map((p) => byId(DB.people, p)?.name.split(" ")[0]).filter(Boolean);
-      return `<button class="pane" data-tu="${t.id}" style="--c:${h(corDe(t))};top:${y(s)}px;height:${Math.max(38, (en - s) * PX - 4)}px;left:calc(52px + (100% - 60px) * ${(ci / n).toFixed(4)});width:calc((100% - 60px) / ${n} - 6px)">
-        <b>${h(e?.name || "Horário")}${grupo ? ` (${h(grupo.name)})` : ""}</b><small class="tnum">${h(t.start)}–${h(t.end)}${ppl.length ? " · " + h(ppl.join(", ")) : ""}</small></button>`;
+      const ppl = pplOf(t);
+      /* quantas bolinhas cabem na largura da coluna; o resto vira "+N" */
+      const cap = [8, 4, 2][n - 1] || 1;
+      const k = ppl.length > cap ? Math.max(1, cap - 1) : ppl.length;
+      return `<button class="pane" data-tu="${t.id}" style="--c:${h(corDe(t))};top:${y(s)}px;height:${hgt}px;left:calc(52px + (100% - 60px) * ${(ci / n).toFixed(4)});width:calc((100% - 60px) / ${n} - 6px)">
+        <b>${h(e?.name || "Horário")}${grupo ? ` (${h(grupo.name)})` : ""}</b><small class="tnum">${h(t.start)}–${h(t.end)}</small>
+        ${ppl.length ? `<span class="pf">${ppl.slice(0, k).map((p) => `<span class="face" style="background:${h(p.color)}${p.photo ? `;background-image:url(${h(p.photo)})` : ""}" title="${h(p.name)}">${p.photo ? "" : h(initials(p.name))}</span>`).join("")}${ppl.length > k ? `<span class="face more">+${ppl.length - k}</span>` : ""}</span>` : ""}</button>`;
     }).join("")}
   </div>`;
 }
