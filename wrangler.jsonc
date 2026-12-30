@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "scala-church",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": ".",
+    // Sem redirecionar /index.html: o service worker guarda esse arquivo para uso offline.
+    "html_handling": "none",
+    "not_found_handling": "single-page-application"
+  }
+}

@@ -3,3 +3,5 @@ config.js
 
 # fonte concatenado (gerado a partir de src/)
 app.js
+
+.wrangler/
