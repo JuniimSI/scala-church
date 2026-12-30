@@ -25,8 +25,9 @@ function pageSettings(u) {
 
   ${u.cloud && !EMBED && !DB.session?.demo ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Avisos</div>
   <div class="list" style="margin-bottom:18px">
-    <label class="li" style="cursor:pointer">${svg("bell")}<span class="t"><b>Receber avisos neste aparelho</b><small>${Push.suportado() ? "Chegam mesmo com o app fechado" : Push.faltaInstalar() ? "No iPhone, primeiro toque em Compartilhar › Adicionar à Tela de Início" : "Este navegador não tem notificações"}</small></span>
+    <label class="li" style="cursor:pointer">${svg("bell")}<span class="t"><b>Receber avisos neste aparelho</b><small>${Push.suportado() ? "Lembrete no dia em que você serve e recados da equipe" : Push.faltaInstalar() ? "No iPhone, primeiro toque em Compartilhar › Adicionar à Tela de Início" : "Este navegador não tem notificações"}</small></span>
       <input type="checkbox" id="pushon" ${Push.ligado(u) ? "checked" : ""} ${Push.suportado() ? "" : "disabled"} style="width:22px;height:22px;accent-color:var(--brand)"></label>
+    ${S.isMaster && Push.ligado(u) && peopleOf(u.id).length ? `<button class="li" id="who">${svg("users")}<span class="t"><b>${Push.pessoa(u) ? "Lembretes de " + h(Push.pessoa(u).name) : "Dizer quem eu sou na equipe"}</b><small>${Push.pessoa(u) ? "Toque para trocar" : "Sem isso, os lembretes do dia não chegam para você"}</small></span>${svg("right")}</button>` : ""}
     ${isM ? `<button class="li" id="aviso">${svg("share")}<span class="t"><b>Enviar aviso</b><small>Para todos ou só para quem serve em uma escala</small></span>${svg("right")}</button>` : ""}
   </div>` : ""}
 
@@ -96,7 +97,7 @@ function bindSettings(u) {
   $("#aviso") && ($("#aviso").onclick = () => avisoSheet(u));
   $("#pushon") && ($("#pushon").onchange = async (e) => {
     const c = e.target, liga = c.checked; c.disabled = true;
-    try { await (liga ? Push.ligar(u) : Push.desligar(u)); toast(liga ? "Avisos ligados neste aparelho." : "Avisos desligados.", "good"); }
+    try { await (liga ? Push.ligar(u) : Push.desligar(u)); render(); toast(!liga ? "Avisos desligados." : Push.pessoa(u) ? "Avisos ligados neste aparelho." : "Avisos ligados. Agora diga quem você é, para receber o lembrete no seu dia.", "good", 5000); }
     catch (x) { c.checked = !liga; toast(x.message, "bad", 6000); }
     c.disabled = false;
   });

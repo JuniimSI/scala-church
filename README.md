@@ -233,6 +233,10 @@ Cada pessoa liga em **Ajustes › Receber avisos neste aparelho**; quem organiza
 **Ajustes › Enviar aviso**, para todos ou só para quem serve em uma escala. No iPhone é
 preciso instalar o app na Tela de Início antes.
 
+**Lembrete automático.** Quem ligou os avisos e disse quem é recebe um lembrete às 7h do dia em
+que serve. Se o horário começa antes das 9h, o lembrete sai às 19h da véspera. Horário criado ou
+remarcado em cima da hora é avisado na hora cheia seguinte. A regra fica em `worker/lembrete.js`.
+
 O envio passa por um Worker da Cloudflare (`worker/`), no plano gratuito, que também atende
 o app publicado no GitHub Pages. O Firebase continua no Spark. A chave de assinatura é
 criada pelo próprio Worker no primeiro uso e fica no banco dele. Se esse banco for apagado,

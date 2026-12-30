@@ -4,6 +4,7 @@
 // unidade se ele for válido. Qualquer pessoa logada (inclusive anônima, pelo código) inscreve
 // o próprio aparelho; enviar aviso é só do dono e dos mantenedores da unidade.
 import { DurableObject } from "cloudflare:workers";
+import { dia, lembrete } from "./lembrete.js";
 import { assinarVapid, cifrar, novaChaveVapid } from "./webpush.js";
 
 const PROJETO = "scala-church";
@@ -15,13 +16,19 @@ const SERVICOS = /^https:\/\/(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.services
 const POR_PAGINA = 40;
 const MAX_APARELHOS = 1000;
 
+// Chamadas externas por execução dos lembretes, com folga sob o limite de 50.
+const ORCAMENTO = 45;
+// Pública, a mesma do index.html: só funciona a partir dos endereços liberados no Google Cloud.
+const CHAVE_FIREBASE = "AIzaSyAxrQrh6E_orFeRERd76t_vQ5wp9vWaf-E";
+const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJETO}/databases/(default)/documents/units/`;
+
 class Erro extends Error {
   constructor(status, msg) { super(msg); this.status = status; }
 }
 
 async function lerUnidade(token, unitId) {
   if (!token || !/^[\w-]{3,80}$/.test(unitId || "")) throw new Erro(400, "Pedido inválido.");
-  const r = await fetch(`https://firestore.googleapis.com/v1/projects/${PROJETO}/databases/(default)/documents/units/${unitId}?mask.fieldPaths=masterId&mask.fieldPaths=editors`,
+  const r = await fetch(`${DOCS}${unitId}?mask.fieldPaths=masterId&mask.fieldPaths=editors`,
     { headers: { authorization: "Bearer " + token } });
   if (r.status === 401 || r.status === 403) throw new Erro(401, "Entre de novo no app.");
   if (r.status === 404) throw new Erro(404, "Unidade não encontrada.");
@@ -75,6 +82,10 @@ export default {
       return Response.json({ erro: e instanceof Erro ? e.message : "Algo falhou no servidor." }, { status: e.status || 500, headers: cab });
     }
   },
+  // De hora em hora, das 7h às 20h (wrangler.jsonc).
+  async scheduled(_evento, env) {
+    await env.PUSH.get(env.PUSH.idFromName("unico")).lembrar();
+  },
 };
 
 export class Push extends DurableObject {
@@ -83,6 +94,7 @@ export class Push extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS aparelhos (id INTEGER PRIMARY KEY AUTOINCREMENT, unidade TEXT NOT NULL,
       endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, pessoa TEXT NOT NULL, UNIQUE (unidade, endpoint))`);
+    this.sql.exec("CREATE TABLE IF NOT EXISTS lembrados (horario TEXT NOT NULL, aparelho INTEGER NOT NULL, dia TEXT NOT NULL, PRIMARY KEY (horario, aparelho))");
     // A chave nasce aqui no primeiro uso e nunca sai: não há segredo para cadastrar à mão.
     ctx.blockConcurrencyWhile(async () => {
       this.vapid = await ctx.storage.get("vapid");
@@ -108,25 +120,116 @@ export class Push extends DurableObject {
   async enviar(unidade, aviso, pessoas, cursor) {
     const lista = this.sql.exec("SELECT * FROM aparelhos WHERE unidade = ? AND id > ? AND (? IS NULL OR pessoa IN (SELECT value FROM json_each(?))) ORDER BY id LIMIT ?",
       unidade, cursor, pessoas && 1, JSON.stringify(pessoas || []), POR_PAGINA).toArray();
-    const assinaturas = new Map();
-    const assinar = (o) => assinaturas.get(o) || assinaturas.set(o, assinarVapid(o, SITE, this.vapid)).get(o);
-    let enviados = 0, falhas = 0;
-    await Promise.all(lista.map(async (a) => {
+    const assinar = this.assinador();
+    const certos = await Promise.all(lista.map((a) => this.mandar(a, aviso, 86400, assinar)));
+    const enviados = certos.filter(Boolean).length;
+    return { enviados, falhas: lista.length - enviados, cursor: lista.length === POR_PAGINA ? lista.at(-1).id : null };
+  }
+
+  assinador() {
+    const feitas = new Map();
+    return (o) => feitas.get(o) || feitas.set(o, assinarVapid(o, SITE, this.vapid)).get(o);
+  }
+
+  async mandar(a, aviso, ttl, assinar) {
+    try {
+      const r = await fetch(a.endpoint, {
+        method: "POST",
+        headers: { authorization: await assinar(new URL(a.endpoint).origin), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: String(ttl), urgency: "high" },
+        body: await cifrar(JSON.stringify(aviso), a.p256dh, a.auth),
+      });
+      if (r.ok) return true;
+      // 404/410: a pessoa desinstalou o app ou tirou a permissão.
+      if (r.status === 404 || r.status === 410) this.sql.exec("DELETE FROM aparelhos WHERE id = ?", a.id);
+      else console.warn("push recusado", r.status, new URL(a.endpoint).host);
+    } catch (e) { console.warn("push falhou", e.message); }
+    return false;
+  }
+
+  /* ---------- lembretes automáticos ---------- */
+
+  /** Login anônimo do Firebase, o mesmo de quem entra pelo código: lê a escala e não altera nada. */
+  async tokenLeitura() {
+    const pedir = async (url, corpo) => {
+      const r = await fetch(`${url}?key=${CHAVE_FIREBASE}`, { method: "POST", headers: { "content-type": "application/json", referer: SITE + "/" }, body: JSON.stringify(corpo) });
+      if (!r.ok) throw Object.assign(new Error("login do Firebase: " + r.status), { status: r.status });
+      return r.json();
+    };
+    const guardado = await this.ctx.storage.get("firebase");
+    if (guardado) {
+      try { return (await pedir("https://securetoken.googleapis.com/v1/token", { grant_type: "refresh_token", refresh_token: guardado })).id_token; }
+      catch (e) { if (e.status !== 400) throw e; } // 400: a conta anônima foi apagada; cria outra
+    }
+    const nova = await pedir("https://identitytoolkit.googleapis.com/v1/accounts:signUp", { returnSecureToken: true });
+    await this.ctx.storage.put("firebase", nova.refreshToken);
+    return nova.idToken;
+  }
+
+  lembrar() {
+    this.sql.exec("DELETE FROM lembrados WHERE dia < ?", dia(Date.now()));
+    return this.processar(this.sql.exec("SELECT DISTINCT unidade FROM aparelhos WHERE pessoa <> ''").toArray().map((l) => l.unidade));
+  }
+
+  async alarm() { await this.processar((await this.ctx.storage.get("fila")) || []); }
+
+  /** Atende as unidades até gastar o orçamento de chamadas; o resto continua num alarme, em seguida. */
+  async processar(fila) {
+    if (!fila.length) return;
+    const agora = Date.now(), assinar = this.assinador();
+    const cab = { authorization: "Bearer " + await this.tokenLeitura(), "content-type": "application/json" };
+    let restam = ORCAMENTO - 2;
+    while (fila.length && restam >= 10) {
+      const unidade = fila[0];
       try {
-        const r = await fetch(a.endpoint, {
-          method: "POST",
-          headers: { authorization: await assinar(new URL(a.endpoint).origin), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: "86400", urgency: "high" },
-          body: await cifrar(JSON.stringify(aviso), a.p256dh, a.auth),
-        });
-        if (r.ok) enviados++;
-        else {
-          falhas++;
-          // 404/410: a pessoa desinstalou o app ou tirou a permissão.
-          if (r.status === 404 || r.status === 410) this.sql.exec("DELETE FROM aparelhos WHERE id = ?", a.id);
-          else console.warn("push recusado", r.status, new URL(a.endpoint).host);
-        }
-      } catch (e) { falhas++; console.warn("push falhou", e.message); }
+        const usadas = await this.lembrarUnidade(unidade, agora, cab, assinar, restam);
+        restam -= usadas.chamadas;
+        if (usadas.faltou) break;
+      } catch (e) { restam -= 3; console.error("lembretes de", unidade, e.message); }
+      fila = fila.slice(1);
+    }
+    await this.ctx.storage.put("fila", fila);
+    if (fila.length) await this.ctx.storage.setAlarm(Date.now() + 5000);
+  }
+
+  async lembrarUnidade(unidade, agora, cab, assinar, limite) {
+    let chamadas = 0;
+    const ler = async (url, corpo) => {
+      chamadas++;
+      const r = await fetch(url, { headers: cab, ...(corpo && { method: "POST", body: JSON.stringify(corpo) }) });
+      if (!r.ok) throw new Error("Firestore " + r.status);
+      return r.json();
+    };
+    const dias = [dia(agora), dia(agora + 864e5)].map((d) => ({ stringValue: d }));
+    const linhas = await ler(`${DOCS}${unidade}:runQuery`, { structuredQuery: { from: [{ collectionId: "turnos" }], where: { fieldFilter: { field: { fieldPath: "date" }, op: "IN", value: { arrayValue: { values: dias } } } } } });
+    const envios = [];
+    for (const { document: d } of linhas) {
+      if (!d) continue;
+      const f = d.fields, v = (c) => f[c]?.stringValue || "";
+      const turno = { date: v("date"), start: v("start"), status: v("status"), escalaId: v("escalaId"), placeId: v("placeId") };
+      const pessoas = (f.peopleIds?.arrayValue?.values || []).map((p) => p.stringValue);
+      if (!pessoas.length || !lembrete(turno, agora)) continue;
+      // Com data e hora na chave, um horário remarcado gera um lembrete novo.
+      const horario = [d.name.split("/").pop(), turno.date, turno.start].join("|");
+      const aparelhos = this.sql.exec(`SELECT * FROM aparelhos WHERE unidade = ? AND pessoa IN (SELECT value FROM json_each(?))
+        AND id NOT IN (SELECT aparelho FROM lembrados WHERE horario = ?)`, unidade, JSON.stringify(pessoas), horario).toArray();
+      for (const a of aparelhos) envios.push({ a, turno, horario });
+    }
+    if (!envios.length) return { chamadas };
+
+    const lugares = (await ler(`${DOCS}${unidade}?mask.fieldPaths=places`)).fields?.places?.arrayValue?.values || [];
+    const nomes = new Map(), porVez = [];
+    for (const e of envios) {
+      if (chamadas + porVez.length + 2 > limite) break;
+      const id = e.turno.escalaId;
+      if (id && !nomes.has(id)) nomes.set(id, await ler(`${DOCS}${unidade}/escalas/${encodeURIComponent(id)}?mask.fieldPaths=name`).then((x) => x.fields?.name?.stringValue || "", () => ""));
+      const lugar = lugares.find((l) => l.mapValue.fields.id?.stringValue === e.turno.placeId)?.mapValue.fields.name?.stringValue;
+      porVez.push({ ...e, aviso: lembrete({ ...e.turno, escala: nomes.get(id), lugar }, agora) });
+    }
+    await Promise.all(porVez.map(async ({ a, turno, horario, aviso: { ttl, ...aviso } }) => {
+      // Marca antes de mandar: numa falha, melhor perder um lembrete do que repetir o mesmo de hora em hora.
+      this.sql.exec("INSERT OR IGNORE INTO lembrados (horario, aparelho, dia) VALUES (?, ?, ?)", horario, a.id, turno.date);
+      await this.mandar(a, aviso, ttl, assinar);
     }));
-    return { enviados, falhas, cursor: lista.length === POR_PAGINA ? lista.at(-1).id : null };
+    return { chamadas: chamadas + porVez.length, faltou: porVez.length < envios.length };
   }
 }

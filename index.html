@@ -412,7 +412,7 @@ window.ESCALA_FIREBASE = window.ESCALA_FIREBASE || {
 <div id="toasts" role="status" aria-live="polite"></div>
 <script>
 /* Versão do app — atualizada automaticamente pelo hook commit-msg (não edite na mão). */
-const APP_VERSION = "1.5.0";
+const APP_VERSION = "1.6.0";
 /* ============================================================
    Escala — app de escalas para qualquer equipe
    Dados no Firestore. O aparelho guarda um cache para abrir
@@ -1400,14 +1400,16 @@ const Push = {
     if (!r.ok) throw new Error(j.erro || "O servidor de avisos não respondeu.");
     return j;
   },
-  async ligar(u) {
+  /* cada unidade guarda quem a pessoa é nela: 1 = avisos ligados, sem nome escolhido */
+  pessoa: (u) => S.person?.unitId === u.id ? S.person : byId(peopleOf(u.id), DB.prefs.push?.[u.id]),
+  async ligar(u, eu = Push.pessoa(u)?.id) {
     if (await Notification.requestPermission() !== "granted") throw new Error("As notificações estão bloqueadas. Libere nas configurações do navegador para este site.");
     const reg = await navigator.serviceWorker.ready;
     const bin = atob((await Push._chamar("key")).key.replace(/-/g, "+").replace(/_/g, "/"));
     const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(bin, (c) => c.charCodeAt(0)) });
     const { endpoint, keys } = s.toJSON();
-    await Push._chamar("subscribe", { unitId: u.id, endpoint, ...keys, personId: S.person?.id || "" });
-    (DB.prefs.push ||= {})[u.id] = 1; save();
+    await Push._chamar("subscribe", { unitId: u.id, endpoint, ...keys, personId: eu || "" });
+    (DB.prefs.push ||= {})[u.id] = eu || 1; save();
   },
   async desligar(u) {
     const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
@@ -1415,7 +1417,7 @@ const Push = {
     delete DB.prefs.push?.[u.id]; save();
   },
   /* trocou de nome, ou o navegador renovou a inscrição: regrava, sem incomodar se falhar */
-  atualizar(u) { if (u && Push.ligado(u)) Push.ligar(u).catch(() => { }); },
+  atualizar(u, eu) { if (u && Push.ligado(u)) Push.ligar(u, eu).catch(() => { }); },
   async enviar(u, title, body, personIds) {
     let enviados = 0, cursor = 0;
     do {
@@ -1566,8 +1568,8 @@ function viewWho() {
   </div>`;
 }
 function bindWho() {
-  $$("[data-p]").forEach((b) => b.onclick = () => { S.set({ personId: b.dataset.p }); Push.atualizar(S.unit); Router.go("/app/mine"); });
-  $("#skip").onclick = () => { S.set({ personId: null }); Push.atualizar(S.unit); Router.go("/app/mine"); };
+  $$("[data-p]").forEach((b) => b.onclick = () => { S.set({ personId: b.dataset.p }); Push.atualizar(S.unit); Router.go(S.isMaster ? "/app/settings" : "/app/mine"); });
+  $("#skip").onclick = () => { S.set({ personId: null }); Push.atualizar(S.unit, ""); Router.go(S.isMaster ? "/app/settings" : "/app/mine"); };
 }
 
 /* ---------- organizador ---------- */
@@ -2763,8 +2765,9 @@ function pageSettings(u) {
 
   ${u.cloud && !EMBED && !DB.session?.demo ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Avisos</div>
   <div class="list" style="margin-bottom:18px">
-    <label class="li" style="cursor:pointer">${svg("bell")}<span class="t"><b>Receber avisos neste aparelho</b><small>${Push.suportado() ? "Chegam mesmo com o app fechado" : Push.faltaInstalar() ? "No iPhone, primeiro toque em Compartilhar › Adicionar à Tela de Início" : "Este navegador não tem notificações"}</small></span>
+    <label class="li" style="cursor:pointer">${svg("bell")}<span class="t"><b>Receber avisos neste aparelho</b><small>${Push.suportado() ? "Lembrete no dia em que você serve e recados da equipe" : Push.faltaInstalar() ? "No iPhone, primeiro toque em Compartilhar › Adicionar à Tela de Início" : "Este navegador não tem notificações"}</small></span>
       <input type="checkbox" id="pushon" ${Push.ligado(u) ? "checked" : ""} ${Push.suportado() ? "" : "disabled"} style="width:22px;height:22px;accent-color:var(--brand)"></label>
+    ${S.isMaster && Push.ligado(u) && peopleOf(u.id).length ? `<button class="li" id="who">${svg("users")}<span class="t"><b>${Push.pessoa(u) ? "Lembretes de " + h(Push.pessoa(u).name) : "Dizer quem eu sou na equipe"}</b><small>${Push.pessoa(u) ? "Toque para trocar" : "Sem isso, os lembretes do dia não chegam para você"}</small></span>${svg("right")}</button>` : ""}
     ${isM ? `<button class="li" id="aviso">${svg("share")}<span class="t"><b>Enviar aviso</b><small>Para todos ou só para quem serve em uma escala</small></span>${svg("right")}</button>` : ""}
   </div>` : ""}
 
@@ -2834,7 +2837,7 @@ function bindSettings(u) {
   $("#aviso") && ($("#aviso").onclick = () => avisoSheet(u));
   $("#pushon") && ($("#pushon").onchange = async (e) => {
     const c = e.target, liga = c.checked; c.disabled = true;
-    try { await (liga ? Push.ligar(u) : Push.desligar(u)); toast(liga ? "Avisos ligados neste aparelho." : "Avisos desligados.", "good"); }
+    try { await (liga ? Push.ligar(u) : Push.desligar(u)); render(); toast(!liga ? "Avisos desligados." : Push.pessoa(u) ? "Avisos ligados neste aparelho." : "Avisos ligados. Agora diga quem você é, para receber o lembrete no seu dia.", "good", 5000); }
     catch (x) { c.checked = !liga; toast(x.message, "bad", 6000); }
     c.disabled = false;
   });

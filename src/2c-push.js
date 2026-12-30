@@ -18,14 +18,16 @@ const Push = {
     if (!r.ok) throw new Error(j.erro || "O servidor de avisos não respondeu.");
     return j;
   },
-  async ligar(u) {
+  /* cada unidade guarda quem a pessoa é nela: 1 = avisos ligados, sem nome escolhido */
+  pessoa: (u) => S.person?.unitId === u.id ? S.person : byId(peopleOf(u.id), DB.prefs.push?.[u.id]),
+  async ligar(u, eu = Push.pessoa(u)?.id) {
     if (await Notification.requestPermission() !== "granted") throw new Error("As notificações estão bloqueadas. Libere nas configurações do navegador para este site.");
     const reg = await navigator.serviceWorker.ready;
     const bin = atob((await Push._chamar("key")).key.replace(/-/g, "+").replace(/_/g, "/"));
     const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(bin, (c) => c.charCodeAt(0)) });
     const { endpoint, keys } = s.toJSON();
-    await Push._chamar("subscribe", { unitId: u.id, endpoint, ...keys, personId: S.person?.id || "" });
-    (DB.prefs.push ||= {})[u.id] = 1; save();
+    await Push._chamar("subscribe", { unitId: u.id, endpoint, ...keys, personId: eu || "" });
+    (DB.prefs.push ||= {})[u.id] = eu || 1; save();
   },
   async desligar(u) {
     const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
@@ -33,7 +35,7 @@ const Push = {
     delete DB.prefs.push?.[u.id]; save();
   },
   /* trocou de nome, ou o navegador renovou a inscrição: regrava, sem incomodar se falhar */
-  atualizar(u) { if (u && Push.ligado(u)) Push.ligar(u).catch(() => { }); },
+  atualizar(u, eu) { if (u && Push.ligado(u)) Push.ligar(u, eu).catch(() => { }); },
   async enviar(u, title, body, personIds) {
     let enviados = 0, cursor = 0;
     do {

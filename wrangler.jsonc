@@ -13,5 +13,7 @@
   },
   "durable_objects": { "bindings": [{ "name": "PUSH", "class_name": "Push" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Push"] }],
+  // Lembretes: de hora em hora, das 7h às 20h de Brasília (o cron é em UTC).
+  "triggers": { "crons": ["0 10-23 * * *"] },
   "observability": { "enabled": true }
 }

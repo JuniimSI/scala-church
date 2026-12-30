@@ -22,3 +22,14 @@ const { d: _, ...publica } = chave.jwk;
 assert(verify("sha256", Buffer.from(a + "." + b), { key: createPublicKey({ key: publica, format: "jwk" }), dsaEncoding: "ieee-p1363" }, Buffer.from(s, "base64url")));
 assert.equal(JSON.parse(Buffer.from(b, "base64url")).aud, "https://fcm.googleapis.com");
 console.log("ok");
+
+import { lembrete } from "./lembrete.js";
+const em = (t) => Date.parse(t + ":00-03:00"), noite = { date: "2027-01-03", start: "18:00", escala: "Louvor", lugar: "Templo" }, cedo = { date: "2027-01-03", start: "07:30" };
+assert.equal(lembrete(noite, em("2027-01-03T06:59")), null);
+assert.deepEqual(lembrete(noite, em("2027-01-03T07:00")), { title: "Hoje você serve às 18:00", body: "Louvor · Templo", ttl: 11 * 3600 });
+assert.equal(lembrete(noite, em("2027-01-03T18:00")), null);
+assert.equal(lembrete(cedo, em("2027-01-02T18:59")), null);
+assert.equal(lembrete(cedo, em("2027-01-02T19:00")).title, "Amanhã você serve às 07:30");
+assert.equal(lembrete(cedo, em("2027-01-03T07:00")).title, "Hoje você serve às 07:30");
+assert.equal(lembrete({ ...noite, start: "" }, em("2027-01-03T10:00")), null);
+console.log("lembretes ok");
