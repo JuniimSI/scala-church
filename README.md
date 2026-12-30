@@ -227,6 +227,17 @@ então nada vaza para a URL do site que hospeda.
 Deep links úteis: `#/app/agenda`, `#/app/calendar`, `#/app/people`,
 `#/join?c=ABCD-1234`.
 
+## Notificações
+
+Cada pessoa liga em **Ajustes › Receber avisos neste aparelho**; quem organiza manda em
+**Ajustes › Enviar aviso**, para todos ou só para quem serve em uma escala. No iPhone é
+preciso instalar o app na Tela de Início antes.
+
+O envio passa por um Worker da Cloudflare (`worker/`), no plano gratuito, que também atende
+o app publicado no GitHub Pages. O Firebase continua no Spark. A chave de assinatura é
+criada pelo próprio Worker no primeiro uso e fica no banco dele. Se esse banco for apagado,
+todos precisam ligar os avisos de novo. Teste da cifra: `node worker/webpush.test.mjs`.
+
 ## Onde os dados ficam
 
 **No Firestore**, e é de lá que vem a verdade. O organizador escreve; convidados

@@ -2,10 +2,16 @@
   "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
   "name": "scala-church",
   "compatibility_date": "2026-12-17",
+  "main": "worker/index.js",
   "assets": {
     "directory": ".",
     // Sem redirecionar /index.html: o service worker guarda esse arquivo para uso offline.
     "html_handling": "none",
-    "not_found_handling": "single-page-application"
-  }
+    "not_found_handling": "single-page-application",
+    // Só a API de notificações passa pelo Worker; o resto é arquivo estático, sem limite de acesso.
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": { "bindings": [{ "name": "PUSH", "class_name": "Push" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Push"] }],
+  "observability": { "enabled": true }
 }

@@ -23,6 +23,13 @@ function pageSettings(u) {
   <button class="btn block" id="who" style="margin-bottom:10px">${svg("users")} ${S.person ? "Trocar quem sou eu" : "Dizer quem eu sou"}</button>
 `}
 
+  ${u.cloud && !EMBED && !DB.session?.demo ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Avisos</div>
+  <div class="list" style="margin-bottom:18px">
+    <label class="li" style="cursor:pointer">${svg("bell")}<span class="t"><b>Receber avisos neste aparelho</b><small>${Push.suportado() ? "Chegam mesmo com o app fechado" : Push.faltaInstalar() ? "No iPhone, primeiro toque em Compartilhar › Adicionar à Tela de Início" : "Este navegador não tem notificações"}</small></span>
+      <input type="checkbox" id="pushon" ${Push.ligado(u) ? "checked" : ""} ${Push.suportado() ? "" : "disabled"} style="width:22px;height:22px;accent-color:var(--brand)"></label>
+    ${isM ? `<button class="li" id="aviso">${svg("share")}<span class="t"><b>Enviar aviso</b><small>Para todos ou só para quem serve em uma escala</small></span>${svg("right")}</button>` : ""}
+  </div>` : ""}
+
   ${S.isMaster ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Cadastros</div>
   <div class="list" style="margin-bottom:18px">
     <button class="li" id="gtipos">${svg("tag")}<span class="t"><b>Tipos de escala</b><small>${typesOf(u.id).length} ${typesOf(u.id).length === 1 ? "tipo" : "tipos"} · louvor, fotografia…</small></span>${svg("right")}</button>
@@ -86,6 +93,13 @@ function pageSettings(u) {
 
 function bindSettings(u) {
   $("#cpc") && ($("#cpc").onclick = async () => { await navigator.clipboard.writeText(u.code); toast("Código copiado.", "good"); });
+  $("#aviso") && ($("#aviso").onclick = () => avisoSheet(u));
+  $("#pushon") && ($("#pushon").onchange = async (e) => {
+    const c = e.target, liga = c.checked; c.disabled = true;
+    try { await (liga ? Push.ligar(u) : Push.desligar(u)); toast(liga ? "Avisos ligados neste aparelho." : "Avisos desligados.", "good"); }
+    catch (x) { c.checked = !liga; toast(x.message, "bad", 6000); }
+    c.disabled = false;
+  });
   $("#rot") && ($("#rot").onclick = () => trocarCodigo(u));
   $("#chpw") && ($("#chpw").onclick = trocarSenha);
   $("#gtipos") && ($("#gtipos").onclick = typesSheet);
@@ -138,6 +152,7 @@ function bindSettings(u) {
   $("#embed") && ($("#embed").onclick = () => embedSheet(u));
   $("#out") && ($("#out").onclick = async () => {
     if (!(await confirmSheet("Sair?", S.isMaster ? "Você volta para a tela inicial. Os dados continuam guardados aqui." : "Você volta para a tela do código.", "Sair"))) return;
+    for (const x of DB.units) if (Push.ligado(x)) await Push.desligar(x).catch(() => { });
     S.end();
   });
 }
@@ -403,6 +418,7 @@ async function startCloud() {
       if (s.unitId) Cloud.watch(s.unitId);
     }
   } catch (e) { toast("Não consegui sincronizar agora: " + (e?.message || "sem conexão"), "bad", 5200); }
+  Push.atualizar(S.unit);
   render();
 }
 

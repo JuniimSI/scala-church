@@ -412,7 +412,7 @@ window.ESCALA_FIREBASE = window.ESCALA_FIREBASE || {
 <div id="toasts" role="status" aria-live="polite"></div>
 <script>
 /* Versão do app — atualizada automaticamente pelo hook commit-msg (não edite na mão). */
-const APP_VERSION = "1.4.3";
+const APP_VERSION = "1.5.0";
 /* ============================================================
    Escala — app de escalas para qualquer equipe
    Dados no Firestore. O aparelho guarda um cache para abrir
@@ -478,6 +478,7 @@ const initials = (name) => String(name || "?").trim().slice(0, 3).toUpperCase();
 
 /* ícones (traço 1.7, 24px) */
 const ICONS = {
+  bell: '<path d="M18 9a6 6 0 0 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 15 18 9Z"/><path d="M10.2 20a2 2 0 0 0 3.6 0"/>',
   agenda: '<path d="M8 2v4M16 2v4M3 10h18"/><rect x="3" y="4" width="18" height="18" rx="3"/>',
   calendar: '<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M8 15h2M14 15h2M8 19h2"/>',
   people: '<circle cx="9" cy="8" r="3.4"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 5.3a3.4 3.4 0 0 1 0 6.4M18 14.4a6.5 6.5 0 0 1 3.5 5.6"/>',
@@ -1380,6 +1381,81 @@ function renderSoft() {
   if (Router.path().startsWith("/app/")) render();
 }
 /* ============================================================
+   Notificações. O servidor é o Worker da Cloudflare (worker/);
+   o app publicado no GitHub Pages usa o mesmo.
+   ============================================================ */
+const PUSH_API = (location.hostname === "localhost" ? "" : "https://scala-church.jrformatandoti.workers.dev") + "/api/push/";
+
+const Push = {
+  suportado: () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window,
+  /* no iPhone só existe depois de instalar na Tela de Início */
+  faltaInstalar: () => !Push.suportado() && /iPhone|iPad/.test(navigator.userAgent),
+  ligado: (u) => Push.suportado() && Notification.permission === "granted" && !!DB.prefs.push?.[u.id],
+
+  async _chamar(rota, dados) {
+    const token = dados && await Cloud.user?.getIdToken();
+    if (dados && !token) throw new Error("Sem conexão com o servidor agora.");
+    const r = await fetch(PUSH_API + rota, dados && { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: JSON.stringify(dados) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.erro || "O servidor de avisos não respondeu.");
+    return j;
+  },
+  async ligar(u) {
+    if (await Notification.requestPermission() !== "granted") throw new Error("As notificações estão bloqueadas. Libere nas configurações do navegador para este site.");
+    const reg = await navigator.serviceWorker.ready;
+    const bin = atob((await Push._chamar("key")).key.replace(/-/g, "+").replace(/_/g, "/"));
+    const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(bin, (c) => c.charCodeAt(0)) });
+    const { endpoint, keys } = s.toJSON();
+    await Push._chamar("subscribe", { unitId: u.id, endpoint, ...keys, personId: S.person?.id || "" });
+    (DB.prefs.push ||= {})[u.id] = 1; save();
+  },
+  async desligar(u) {
+    const s = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (s) await Push._chamar("unsubscribe", { unitId: u.id, endpoint: s.endpoint });
+    delete DB.prefs.push?.[u.id]; save();
+  },
+  /* trocou de nome, ou o navegador renovou a inscrição: regrava, sem incomodar se falhar */
+  atualizar(u) { if (u && Push.ligado(u)) Push.ligar(u).catch(() => { }); },
+  async enviar(u, title, body, personIds) {
+    let enviados = 0, cursor = 0;
+    do {
+      const r = await Push._chamar("send", { unitId: u.id, title, body, personIds, cursor });
+      enviados += r.enviados; cursor = r.cursor;
+    } while (cursor);
+    return enviados;
+  },
+};
+
+function avisoSheet(u) {
+  const escalas = escalasOf(u.id).filter((e) => (!e.to || e.to >= today()) && pessoasDaEscala(e.id).length);
+  sheet({
+    title: "Enviar aviso",
+    body: `<label class="field"><span class="lb">Para</span><select class="inp" id="apara">
+        <option value="">Todos da unidade</option>
+        ${escalas.map((e) => `<option value="${h(e.id)}">Quem serve em ${h(e.name)}</option>`).join("")}</select></label>
+      <label class="field"><span class="lb">Título</span><input class="inp" id="atit" maxlength="80" value="${h(u.name)}"></label>
+      <label class="field"><span class="lb">Mensagem</span><textarea class="inp" id="amsg" rows="3" maxlength="300" placeholder="Ex.: O ensaio de sábado mudou para as 18h."></textarea></label>
+      <div class="hint">Chega para quem ligou os avisos em Ajustes, mesmo com o app fechado.</div>
+      <div class="err" id="aerr" hidden></div>`,
+    foot: `<button class="btn" data-close>Cancelar</button><button class="btn pri" id="ok">Enviar</button>`,
+    onMount(el, close) {
+      const btn = el.querySelector("#ok"), err = el.querySelector("#aerr");
+      const falhar = (m) => { err.hidden = false; err.textContent = m; btn.disabled = false; btn.textContent = "Enviar"; };
+      btn.onclick = async () => {
+        const titulo = el.querySelector("#atit").value.trim(), msg = el.querySelector("#amsg").value.trim(), escala = el.querySelector("#apara").value;
+        err.hidden = true;
+        if (!titulo || !msg) return falhar("Escreva o título e a mensagem.");
+        btn.disabled = true; btn.textContent = "Enviando…";
+        try {
+          const n = await Push.enviar(u, titulo, msg, escala ? pessoasDaEscala(escala).map((p) => p.id) : null);
+          close();
+          toast(n ? `Aviso enviado para ${n} ${n === 1 ? "aparelho" : "aparelhos"}.` : "Ninguém desse grupo ligou os avisos ainda.", n ? "good" : "", 5000);
+        } catch (e) { falhar(e.message); }
+      };
+    },
+  });
+}
+/* ============================================================
    Telas de entrada
    ============================================================ */
 
@@ -1490,8 +1566,8 @@ function viewWho() {
   </div>`;
 }
 function bindWho() {
-  $$("[data-p]").forEach((b) => b.onclick = () => { S.set({ personId: b.dataset.p }); Router.go("/app/mine"); });
-  $("#skip").onclick = () => { S.set({ personId: null }); Router.go("/app/mine"); };
+  $$("[data-p]").forEach((b) => b.onclick = () => { S.set({ personId: b.dataset.p }); Push.atualizar(S.unit); Router.go("/app/mine"); });
+  $("#skip").onclick = () => { S.set({ personId: null }); Push.atualizar(S.unit); Router.go("/app/mine"); };
 }
 
 /* ---------- organizador ---------- */
@@ -2685,6 +2761,13 @@ function pageSettings(u) {
   <button class="btn block" id="who" style="margin-bottom:10px">${svg("users")} ${S.person ? "Trocar quem sou eu" : "Dizer quem eu sou"}</button>
 `}
 
+  ${u.cloud && !EMBED && !DB.session?.demo ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Avisos</div>
+  <div class="list" style="margin-bottom:18px">
+    <label class="li" style="cursor:pointer">${svg("bell")}<span class="t"><b>Receber avisos neste aparelho</b><small>${Push.suportado() ? "Chegam mesmo com o app fechado" : Push.faltaInstalar() ? "No iPhone, primeiro toque em Compartilhar › Adicionar à Tela de Início" : "Este navegador não tem notificações"}</small></span>
+      <input type="checkbox" id="pushon" ${Push.ligado(u) ? "checked" : ""} ${Push.suportado() ? "" : "disabled"} style="width:22px;height:22px;accent-color:var(--brand)"></label>
+    ${isM ? `<button class="li" id="aviso">${svg("share")}<span class="t"><b>Enviar aviso</b><small>Para todos ou só para quem serve em uma escala</small></span>${svg("right")}</button>` : ""}
+  </div>` : ""}
+
   ${S.isMaster ? `<div class="lb" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin:0 2px 8px">Cadastros</div>
   <div class="list" style="margin-bottom:18px">
     <button class="li" id="gtipos">${svg("tag")}<span class="t"><b>Tipos de escala</b><small>${typesOf(u.id).length} ${typesOf(u.id).length === 1 ? "tipo" : "tipos"} · louvor, fotografia…</small></span>${svg("right")}</button>
@@ -2748,6 +2831,13 @@ function pageSettings(u) {
 
 function bindSettings(u) {
   $("#cpc") && ($("#cpc").onclick = async () => { await navigator.clipboard.writeText(u.code); toast("Código copiado.", "good"); });
+  $("#aviso") && ($("#aviso").onclick = () => avisoSheet(u));
+  $("#pushon") && ($("#pushon").onchange = async (e) => {
+    const c = e.target, liga = c.checked; c.disabled = true;
+    try { await (liga ? Push.ligar(u) : Push.desligar(u)); toast(liga ? "Avisos ligados neste aparelho." : "Avisos desligados.", "good"); }
+    catch (x) { c.checked = !liga; toast(x.message, "bad", 6000); }
+    c.disabled = false;
+  });
   $("#rot") && ($("#rot").onclick = () => trocarCodigo(u));
   $("#chpw") && ($("#chpw").onclick = trocarSenha);
   $("#gtipos") && ($("#gtipos").onclick = typesSheet);
@@ -2800,6 +2890,7 @@ function bindSettings(u) {
   $("#embed") && ($("#embed").onclick = () => embedSheet(u));
   $("#out") && ($("#out").onclick = async () => {
     if (!(await confirmSheet("Sair?", S.isMaster ? "Você volta para a tela inicial. Os dados continuam guardados aqui." : "Você volta para a tela do código.", "Sair"))) return;
+    for (const x of DB.units) if (Push.ligado(x)) await Push.desligar(x).catch(() => { });
     S.end();
   });
 }
@@ -3065,6 +3156,7 @@ async function startCloud() {
       if (s.unitId) Cloud.watch(s.unitId);
     }
   } catch (e) { toast("Não consegui sincronizar agora: " + (e?.message || "sem conexão"), "bad", 5200); }
+  Push.atualizar(S.unit);
   render();
 }
 

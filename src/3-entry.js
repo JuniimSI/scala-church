@@ -109,8 +109,8 @@ function viewWho() {
   </div>`;
 }
 function bindWho() {
-  $$("[data-p]").forEach((b) => b.onclick = () => { S.set({ personId: b.dataset.p }); Router.go("/app/mine"); });
-  $("#skip").onclick = () => { S.set({ personId: null }); Router.go("/app/mine"); };
+  $$("[data-p]").forEach((b) => b.onclick = () => { S.set({ personId: b.dataset.p }); Push.atualizar(S.unit); Router.go("/app/mine"); });
+  $("#skip").onclick = () => { S.set({ personId: null }); Push.atualizar(S.unit); Router.go("/app/mine"); };
 }
 
 /* ---------- organizador ---------- */
